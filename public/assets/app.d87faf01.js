@@ -142,6 +142,7 @@ function route() {
   const cur = $(`.nav > a[data-l="${p}"], .navitem > a[data-l="${p}"]`) || (p.startsWith("/books/") && p !== "/books/the-trilogy/" ? $('.navitem > a[data-l="/shop/"]') : null);
   if (cur) cur.setAttribute("aria-current", "page");
   if (AFTER[r.id]) AFTER[r.id](r);
+  bindDial();
   initReveals();
   window.scrollTo(0, 0);
   if (typeof onScroll === "function" && !REDUCED) onScroll();
@@ -428,6 +429,121 @@ function bindMakingRail() {
 }
 
 /* ===== pages ===== */
+/* ===== the moon dial: how the book works, in one screen =====
+   Six stops around one lunar month. Turn the dial (drag, tap, arrow keys) or swipe the book, and the stage opens
+   the real spread for that moment, with the date it falls on in the visitor's next moon, in their time zone. */
+function dialStops(k, pdp) {
+  const v = k === "set" ? "god" : k, now = Date.now(), tz = guessZone();
+  const LN = lunations(now, 1)[0], M = midpoints(now, 1)[0];
+  const when = t => `${fmt(t, tz)} &middot; ${clock(t, tz)}`;
+  const moon1 = DATA.names.slice(0, 4).map((n, i) => `<li><span class="dm">${moonSvg(i * 90, 9)}</span><span class="chip">${fmt(LN[i], tz)}</span><b>${esc(n[1])}</b><small>${STATION[i]} &middot; ${esc(n[2])}</small></li>`).join("");
+  return [
+    { theta: 0, phase: "New Moon", when: when(LN[0]), title: "One command <em>opens the week.</em>",
+      body: "Each station sets one command of Jesus, in the King James words, beside a single prompt. The facing page is ruled and left for you.",
+      img: "spread_deep_" + v, alt: "A station spread: the command Repent, Matthew 4:17, a prompt, and a ruled page",
+      extra: `<div class="dmode" role="group" aria-label="How you answer"><button type="button" class="on" data-mode="deep">One deep prompt</button><button type="button" data-mode="daily">Seven daily lines</button></div>` },
+    { theta: 45, phase: "Waxing crescent", when: when(M[0]), title: "Halfway, it asks <em>what changed.</em>",
+      body: "Between every two stations a dated panel asks the same question, so a year of writing reads back as a record of change.",
+      img: "spread_review_" + v, alt: "The review spread: four dated midpoint panels asking what changed" },
+    { theta: 90, phase: "First Quarter", when: when(LN[1]), title: "Four commands <em>a moon.</em>",
+      body: "A station about every seven days, at each turn of the moon. Here is your first moon, dated for where you are.",
+      panel: `<div class="dpanel"><p class="eyebrow">Moon I &middot; ${esc(zoneName(tz))} time</p><ol>${moon1}</ol><p class="fine">Then eleven more moons, 48 commands in all</p></div>` },
+    { theta: 180, phase: "Full Moon", when: when(LN[2]), title: "At the Full Moon, <em>look back.</em>",
+      body: "A reflection page asks three questions about the weeks behind you. Each moon opens with a Psalm and closes with a letter.",
+      img: "spread_full_" + v, alt: "The Full Moon spread: the command Rejoice and the reflection page" },
+    { theta: 270, phase: "Last Quarter", when: when(LN[3]), title: "Your name, <em>your dates.</em>",
+      body: "Nothing waits on a shelf. Your copy is generated for your start day and time zone, with your name on the belongs-to page, then printed and sent.",
+      img: "belongs_" + v, alt: "The belongs-to page with a name printed on it", contain: true },
+    k === "set"
+      ? { theta: 315, phase: "Waning crescent", when: when(M[3]), title: "Three books, <em>twelve moons each.</em>",
+          body: "To God, to the person you are becoming, and from the body: the same 48 commands in three voices, as three A5 hardcovers.",
+          img: "trio_covers", alt: "The three volumes side by side", contain: true,
+          extra: `<div class="dedit one"><div><b>3</b><span>books &middot; ${PAGES[12]} pp each</span><em>${money(PRICE.set)}</em></div></div>${pdp ? `<button type="button" class="btn" data-tobuy>Personalize the set</button>` : L("/books/the-trilogy/", "Personalize the set", "btn")}` }
+      : { theta: 315, phase: "Waning crescent", when: when(M[3]), title: "Three, six or <em>twelve moons.</em>",
+          body: "Start small or keep the whole year. Every edition is an A5 hardcover, printed to order.",
+          img: "wrap_" + v, alt: "The full cover with spine and back", contain: true,
+          extra: `<div class="dedit">${[3, 6, 12].map(m => `<div><b>${m}</b><span>moons &middot; ${PAGES[m]} pp</span><em>${money(PRICE[m])}</em></div>`).join("")}</div>${pdp ? `<button type="button" class="btn" data-tobuy>Choose your length</button>` : L("/shop/", "Shop the journals", "btn")}` }
+  ];
+}
+function dialSection(k, opts = {}) {
+  const S = dialStops(k, !!opts.pdp);
+  const pos = a => `left:${(50 + 44 * Math.sin(a * Math.PI / 180)).toFixed(2)}%;top:${(50 - 44 * Math.cos(a * Math.PI / 180)).toFixed(2)}%`;
+  return `<section class="blk dial" id="how" data-dial="${k}"><div class="wrap dgrid">
+  <div class="dside">
+    <div class="head"><p class="eyebrow">${opts.eyebrow || "How it works"}</p><h2>Turn the moon. <em>The book turns with it.</em></h2></div>
+    <div class="dring" role="tablist" aria-label="One lunar month, six moments in the book">
+      <svg class="dtrack" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="176" class="t"/><circle cx="200" cy="200" r="176" class="p" pathLength="360"/></svg>
+      <div class="dcenter" aria-hidden="true">${moonSvg(0, 60)}</div>
+      ${S.map((x, i) => `<button type="button" role="tab" class="dnode${i ? "" : " on"}" style="${pos(x.theta)}" data-i="${i}" aria-selected="${i ? "false" : "true"}" aria-controls="dstage" aria-label="${x.phase}"><span class="dn">${moonSvg(x.theta, 10)}</span><span class="dl">${x.phase}</span></button>`).join("")}
+    </div>
+    <div class="dcopy" aria-live="polite">${S.map((x, i) => `<div class="dc" data-i="${i}"${i ? " hidden" : ""}>
+      <p class="dmeta"><span class="dcount">${pad(i + 1)} / ${pad(S.length)}</span><span class="chip">${x.phase} &middot; ${x.when}</span></p>
+      <h3>${x.title}</h3><p class="body">${x.body}</p>${x.extra || ""}</div>`).join("")}</div>
+    <div class="dnav"><button type="button" class="dprev" aria-label="Previous">&larr;</button><span class="dbar"><i></i></span><button type="button" class="dnext" aria-label="Next">&rarr;</button></div>
+  </div>
+  <div class="dstage frame" id="dstage" role="tabpanel">${regs()}${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
+    <span class="cbar h dwhen">${S[0].phase} &middot; ${S[0].when}</span></div>
+</div></section>`;
+}
+let dialTimer = null;
+function bindDial() {
+  clearInterval(dialTimer); dialTimer = null;
+  const root = $(".dial"); if (!root) return;
+  const nodes = $$(".dnode", root), copies = $$(".dc", root), stages = $$(".ds", root), stops = dialStops(root.dataset.dial);
+  const arc = $(".dtrack .p", root), center = $(".dcenter", root), whenBar = $(".dwhen", root), bar = $(".dbar i", root);
+  let cur = 0, auto = !REDUCED, start = Date.now();
+  const STEP = 6500;
+  function set(i, user) {
+    i = (i + stops.length) % stops.length; if (user) stopAuto();
+    cur = i; const x = stops[i];
+    nodes.forEach((n, j) => { n.classList.toggle("on", j === i); n.classList.toggle("past", j < i); n.setAttribute("aria-selected", j === i ? "true" : "false"); });
+    copies.forEach((c, j) => { c.hidden = j !== i; });
+    stages.forEach((st, j) => st.classList.toggle("on", j === i));
+    const lazy = $("img", stages[i]); if (lazy) lazy.loading = "eager";
+    arc.style.strokeDashoffset = 360 - (x.theta || 0.01);
+    center.innerHTML = moonSvg(x.theta, 60);
+    whenBar.innerHTML = `${x.phase} &middot; ${x.when}`;
+    start = Date.now();
+  }
+  function stopAuto() { if (!auto) return; auto = false; root.classList.add("manual"); }
+  nodes.forEach(n => n.addEventListener("click", () => set(+n.dataset.i, true)));
+  $(".dprev", root).addEventListener("click", () => set(cur - 1, true));
+  $(".dnext", root).addEventListener("click", () => set(cur + 1, true));
+  $(".dring", root).addEventListener("keydown", e => {
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); set(cur + 1, true); nodes[cur].focus(); }
+    if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); set(cur - 1, true); nodes[cur].focus(); }
+  });
+  // drag around the ring: the nearest moment to the pointer's angle
+  const ring = $(".dring", root); let dragging = false;
+  const angleAt = e => { const r = ring.getBoundingClientRect(); return (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI + 360) % 360; };
+  const nearest = a => stops.reduce((b, x, j) => { const d = Math.min(Math.abs(x.theta - a), 360 - Math.abs(x.theta - a)); return d < b[0] ? [d, j] : b; }, [999, 0])[1];
+  ring.addEventListener("pointerdown", e => { if (e.target.closest(".dnode")) return; dragging = true; ring.setPointerCapture(e.pointerId); const j = nearest(angleAt(e)); if (j !== cur) set(j, true); else stopAuto(); });
+  ring.addEventListener("pointermove", e => { if (!dragging) return; const j = nearest(angleAt(e)); if (j !== cur) set(j, true); });
+  ring.addEventListener("pointerup", () => { dragging = false; });
+  ring.addEventListener("pointercancel", () => { dragging = false; });
+  // swipe the book
+  const stage = $(".dstage", root); let sx = null;
+  stage.addEventListener("pointerdown", e => { sx = e.clientX; });
+  stage.addEventListener("pointerup", e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) set(cur + (dx < 0 ? 1 : -1), true); });
+  const tb = $("[data-tobuy]", root);
+  if (tb) tb.addEventListener("click", () => { const f = $("#pdpForm"); if (f) f.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" }); });
+  // one deep prompt or seven daily lines
+  $$(".dmode button", root).forEach(b => b.addEventListener("click", () => {
+    stopAuto(); $$(".dmode button", root).forEach(x => x.classList.toggle("on", x === b));
+    const im = $("img[data-deep]", root); if (im) { im.classList.add("swap"); setTimeout(() => { im.src = im.dataset[b.dataset.mode]; im.classList.remove("swap"); }, 220); }
+  }));
+  // turns on its own, slowly, while on screen and untouched
+  let visible = false;
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; if (visible) start = Date.now(); }, { threshold: .35 }).observe(root);
+  set(0);
+  if (auto) dialTimer = setInterval(() => {
+    if (!document.contains(root)) { clearInterval(dialTimer); return; }
+    if (!auto || !visible || document.hidden) return;
+    const p = Math.min(1, (Date.now() - start) / STEP); bar.style.transform = `scaleX(${p})`;
+    if (p >= 1) set(cur + 1);
+  }, 100);
+}
+
 PAGES_FN.home = () => {
   const tz = guessZone(), nm = nextNewMoon(), st = nextStation(), now = moonNow();
   const names = DATA.names.map((n, i) => `<span><i>${pad(i + 1)}</i>${esc(n[1])}</span>`).join("");
@@ -441,7 +557,7 @@ PAGES_FN.home = () => {
     </h1>
     <div class="hgrid">
       <div class="hcopy">
-        <ol class="hindex" aria-label="On this page">${[["journals", "The journals"], ["week", "How a week works"], ["full", "At the Full Moon"], ["midpoints", "What changed"], ["trilogy", "The trilogy"], ["commands", "Forty-eight commands"]].map(x => `<li><a href="#${x[0]}"><span>${x[1]}</span></a></li>`).join("")}</ol>
+        <ol class="hindex" aria-label="On this page">${[["journals", "The journals"], ["how", "How it works"], ["trilogy", "The trilogy"], ["commands", "Forty-eight commands"]].map(x => `<li><a href="#${x[0]}"><span>${x[1]}</span></a></li>`).join("")}</ol>
         <div class="hstack"><p class="kicker"><b>Letters to God</b> is a hardcover prayer journal that opens on a real New Moon and turns with the moon.</p>
         <p class="lede">Forty-eight commands of Jesus in the King James words, one at each week&rsquo;s station, and a page left for yours. Printed to order with your name and your start date.</p>
         <div class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/about/", "About the books", "btn ghost")}</div>
@@ -460,26 +576,7 @@ PAGES_FN.home = () => {
   <div class="head reveal"><p class="eyebrow">The journals</p><h2>Three ways <em>to write it.</em></h2><p class="lede">The same 48 commands in three voices. Take the one you need this year, or all three.</p></div>
   <div class="grid">${ORDER.map(card).join("")}</div>
 </div></section>
-<section class="blk"><div class="wrap">${tiles()}</div></section>
-<section class="blk" id="week"><div class="wrap duo">
-  <div class="spreadbox frame reveal">${img("spread_deep_god", "A station spread from Letters to God: on the left the command Repent, Matthew 4:17, and a prompt; on the right a ruled writing page", ' class="spread" width="1166" height="827" loading="lazy"')}${regs()}<p class="figcap"><span class="chip">Moon I &middot; Station 1</span> Command 01 of 48 &middot; a real spread from Volume I</p></div>
-  <div class="reveal"><div class="head"><p class="eyebrow">How a week works</p><h2>A station every time <em>the moon turns.</em></h2></div>
-    <dl class="kv">
-      <div><dt>Left page</dt><dd>One command, in the King James words, and a prompt to answer. In daily mode: seven short lines, one for each day, dated in the margin.</dd></div>
-      <div><dt>Right page</dt><dd>Ruled and empty. It is yours.</dd></div>
-      <div><dt>The rhythm</dt><dd>Four stations a moon, about a week apart, and four midpoints between them. Twelve moons carry all 48 commands, each once.</dd></div>
-    </dl>
-    <div class="editions">${[3, 6, 12].map(m => `<div><b>${m}</b><span>moons</span><small>${PAGES[m]} pages &middot; ${m === 12 ? "all 48" : "1&ndash;" + m * 4}</small><em>${money(PRICE[m])}</em></div>`).join("")}</div>
-  </div>
-</div></section>
-<section class="blk" id="full"><div class="wrap duo flip">
-  <div class="reveal"><div class="head"><p class="eyebrow">At the Full Moon</p><h2>Look back on <em>the moon just past.</em></h2></div><p class="lede" style="margin-top:4px">The third station of every moon adds a reflection page, three questions on the weeks behind you. Each moon opens with a Psalm and closes with a letter, so a year of writing has a shape you can read back.</p></div>
-  <div class="spreadbox frame reveal">${img("spread_full_god", "The Full Moon spread: the command Rejoice on the left, the Full Moon reflection on the right", ' class="spread" width="1166" height="827" loading="lazy"')}${regs()}<p class="figcap"><span class="chip">Moon I &middot; Full Moon</span> The reflection spread</p></div>
-</div></section>
-<section class="blk" id="midpoints"><div class="wrap duo">
-  <div class="spreadbox frame reveal">${img("spread_review_god", "The review spread from Letters to God: two pages, each with two dated panels headed Waxing crescent, Waxing gibbous, Waning gibbous and Waning crescent, each asking what has changed", ' class="spread" width="1166" height="827" loading="lazy"')}${regs()}<p class="figcap"><span class="chip">Moon I &middot; What changed</span> Four midpoints</p></div>
-  <div class="reveal"><div class="head"><p class="eyebrow">Between the stations</p><h2>Four midpoints <em>ask what changed.</em></h2></div><p class="lede" style="margin-top:4px">Halfway between each pair of stations the moon is a crescent or a gibbous. Each moon has a dated panel for each of those four midpoints, and each asks what has changed since the station before, so a year reads back as a record of change, not only a list of answers.</p></div>
-</div></section>
+${dialSection("god")}
 <section class="band" id="trilogy"><div class="wrap bandgrid">
   <div class="bandimg reveal">${img("trio_covers", "The three volumes of Letters to God side by side", ' loading="lazy"')}</div>
   <div class="bandtext reveal"><p class="eyebrow">The trilogy</p><h2>A year, <em>three voices.</em></h2><p class="lede">Write to God in Volume I, forward to yourself in Volume II, and from the body in Volume III. Twelve moons each, three separate books, ${money(PRICE.set)} against $144 apart.</p><p class="cta-row">${L("/books/the-trilogy/", "Personalize the set", "btn")}</p></div>
@@ -690,8 +787,7 @@ function pdpPage(k) {
 </div></div>
 ${makingSection(k)}
 <section class="blk statement" style="--accent:var(--v-${set ? "god" : k})"><div class="wrap"><p class="reveal">${p.statement}</p></div></section>
-<section class="blk"><div class="wrap">${tiles()}</div></section>
-<section class="blk experience"><div class="wrap"><div class="head reveal"><p class="eyebrow">Inside the book</p><h2>${set ? "Three ways into the same year." : "The rhythm of a year."}</h2><p class="lede">${set ? "One year, three voices — the same forty-eight commands, answered differently in each volume." : "Every station follows the same shape: a command, a page, and at the Full Moon, a chance to look back."}</p></div>${experienceSection(k)}</div></section>
+${dialSection(k, { pdp: true, eyebrow: set ? "Inside every volume" : "Inside the book" })}
 <section class="blk"><div class="wrap"><div class="head"><p class="eyebrow">The full list</p><h2>Every command, in order.</h2><p class="lede">${set ? "One command a week, 48 in all, listed below in order. Every volume in this set carries the complete 48." : "One command a week, 48 in all, listed below in order. A 3-moon book carries the first 12 weeks, a 6-moon book the first 24, and the 12-moon book the complete set."}</p></div>
   <div class="acc">${accItem("See all 48 commands", commandsList())}</div></div></section>
 <section class="blk"><div class="wrap"><div class="head"><p class="eyebrow">Others also bought</p><h2>The rest of the shelf.</h2></div><div class="grid g3">${others.map(card).join("")}</div></div></section>`;
