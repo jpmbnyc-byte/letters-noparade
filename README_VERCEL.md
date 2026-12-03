@@ -32,9 +32,50 @@ Open `https://letters.noparade.store/admin` on your phone or computer and sign i
 - Stages: Paid → Files ready → Sent to printer → Printing → Shipped → Delivered (plus Needs attention, Problem, Refunded).
 - The JSON routes used by `fulfil.py` are unchanged and still take `Authorization: Bearer <ADMIN_TOKEN>`.
 
-## Fulfilment
+## Fulfilment: automatic, through Lulu
 
-`WORKER_URL=https://letters.noparade.store/api` and `ADMIN_TOKEN=...`, then `python fulfil.py --pull` (see the fulfil folder). Nothing else changes.
+When Stripe confirms a payment, the order goes straight to Lulu as a print job. Lulu downloads each book's interior and
+cover from `/api/print-file` (built on the spot from the order's volume, length, style, name, start date and time zone by
+`print/build.py`; the links are signed, so nobody else can use them). Lulu prints, ships, and tells the site at each step.
+When it ships, the customer gets an email with the tracking link. You watch it all at `/admin`.
+
+### Turn it on (sandbox first: nothing prints, nothing is charged)
+
+1. **developers.lulu.com** → sign up → **API Keys** → use the **Sandbox** tab (api.sandbox.lulu.com). Copy the client key and secret.
+   In the sandbox account, add a payment method using one of the test cards Lulu lists in its sandbox help (sandbox jobs are never charged or printed).
+2. **Vercel → Settings → Environment Variables**, add:
+   - `LULU_CLIENT_KEY` and `LULU_CLIENT_SECRET` (from step 1)
+   - `LULU_ENV` = `sandbox`
+   - `LULU_CONTACT_EMAIL` = your email (Lulu writes here if a job has a problem)
+   - `PRINT_FILE_SECRET` = any long random string (signs the file links; falls back to `ADMIN_TOKEN`)
+   - `CRON_SECRET` = any long random string (Vercel sends it with the daily check)
+   - optional `LULU_SHIPPING_LEVEL`: `MAIL` (default, cheapest), `PRIORITY_MAIL`, `GROUND`, `EXPEDITED` or `EXPRESS`
+3. **Tracking emails** (optional but promised in the FAQ): make a free account at **resend.com**, verify `noparade.store`
+   (it gives you DNS records for Namecheap), create an API key, then add `RESEND_API_KEY` and
+   `EMAIL_FROM` = `Letters to God <orders@noparade.store>` (and optionally `EMAIL_REPLY_TO` = your inbox).
+   Without these, the order page notes that the email wasn't sent, and you can email the customer yourself.
+4. **Redeploy**. Open `/admin`: the **Printer: Lulu** panel should say SANDBOX. Press **Connect** next to "Status updates".
+5. **Test:** buy a book on the live site with a Stripe test card. Within seconds the order should show "Sent to printer" with a
+   Lulu job number, and appear under Print Jobs at sandbox.lulu.com. The sandbox never ships, so use **Check status at Lulu**
+   on the order to see it move.
+6. **Go live:** on developers.lulu.com switch to the **Production** keys, add your real card to the Lulu account, put the
+   production key/secret in Vercel, set `LULU_ENV` = `live`, redeploy, and press **Connect** again (live has its own webhook).
+   Place one real order for yourself first, to see the book and the real Lulu bill.
+
+### What can stop an order (it shows on the order page, in plain words)
+- **Needs attention:** the edition can't be printed yet. Volumes II and III only have week 1 of their prompts written
+  (`print/prompts_future.py`, `print/prompts_body.py`), so those books and the trilogy are held. When you add prompts, update
+  the counts in `lib/print-ready.js` (the tests check they match). Also: missing phone or address, or a cart that expired before payment.
+- **Problem:** Lulu refused the job or rejected the files. The reason is on the order; press **Send to Lulu again** once fixed.
+- Once a day (14:17 UTC) a check sends anything still waiting and pulls the latest status of jobs at the printer, in case
+  a status update was missed. `LULU_AUTO=0` turns off automatic sending; the buttons still work.
+- Lulu can't download files from a password-protected preview deployment. Test on the real domain.
+
+### By hand (still works)
+`python print/build.py --volume god --months 12 --mode deep --name "…" --start YYYY-MM-DD --tz America/New_York --out out/`
+makes the two PDFs for uploading on lulu.com yourself. See `print/README.md`.
+
+Tests: `node test.mjs && node test-lulu.mjs` (the second also runs the Python side if `pip install -r requirements.txt` was done).
 
 ## Changing the site
 

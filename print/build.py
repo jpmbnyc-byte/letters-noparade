@@ -562,6 +562,39 @@ def build_cover(path, v, pages, months, guides=False):
 def slug(s):
     return re.sub(r"[^A-Za-z0-9]+", "", s or "") or "NoName"
 
+class NotPrintable(Exception):
+    """The edition can't be built yet (e.g. prompts not written for every command it needs)."""
+
+def ready_commands(volume):
+    """How many commands, in order from 1, have prompts written for this volume."""
+    P = V.prompts(volume); n = 0
+    while n + 1 in P: n += 1
+    return n
+
+def render(kind, volume, months, mode, name, start, tzname):
+    """Build one print file for one book and return the PDF bytes. kind is "interior" or "cover".
+    Used by the store's print-file endpoint (api/print-file.py) so Lulu can download files per order."""
+    global ACCENT
+    import tempfile
+    if kind not in ("interior", "cover"): raise ValueError("kind must be interior or cover")
+    if volume not in V.VOLUMES: raise ValueError("unknown volume")
+    if months not in TARGET_PAGES: raise ValueError("months must be 3, 6 or 12")
+    if mode not in ("deep", "daily"): raise ValueError("mode must be deep or daily")
+    ZoneInfo(tzname)
+    if ready_commands(volume) < months * 4:
+        raise NotPrintable(f"{V.VOLUMES[volume]['title']}: prompts are written for {ready_commands(volume)} of the {months * 4} commands this edition needs.")
+    v = dict(V.VOLUMES[volume], key=volume)
+    ACCENT = HexColor(v["color"])
+    start = start if isinstance(start, dt.date) else dt.date.fromisoformat(start)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, kind + ".pdf")
+        try:
+            if kind == "interior": build_interior(p, v, months, start, mode, tzname, name or "")
+            else: build_cover(p, v, TARGET_PAGES[months], months)
+        except SystemExit as e:                      # build_interior refuses half-written editions with SystemExit
+            raise NotPrintable(str(e)) from None
+        with open(p, "rb") as f: return f.read()
+
 def main():
     global ACCENT
     ap = argparse.ArgumentParser()

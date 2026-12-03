@@ -4,6 +4,13 @@
   "buildCommand": null,
   "installCommand": null,
   "outputDirectory": "public",
+  "functions": {
+    "api/print-file.py": { "includeFiles": "print/**", "excludeFiles": "print/out/**", "maxDuration": 60 },
+    "api/*.js": { "maxDuration": 60 }
+  },
+  "crons": [
+    { "path": "/api/cron/lulu", "schedule": "17 14 * * *" }
+  ],
   "rewrites": [
     { "source": "/admin", "destination": "/api/admin" },
     { "source": "/admin/:path*", "destination": "/api/admin/:path*" }
