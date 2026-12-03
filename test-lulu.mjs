@@ -1,0 +1,172 @@
+// Paid order → Lulu print job → status updates → tracking email, against fake Redis, Stripe, Lulu and Resend.
+//   node test-lulu.mjs        (also checks that the print-file links are accepted by api/print-file.py, if python3 + reportlab are installed)
+import assert from "node:assert/strict";
+import { Readable } from "node:stream";
+import { webcrypto } from "node:crypto";
+import { execFileSync } from "node:child_process";
+globalThis.crypto ??= webcrypto;
+
+const db = new Map(); const sent = { lulu: [], email: [], tokens: 0, hooks: [] }; let luluFail = false, luluJob = 1000;
+globalThis.fetch = async (u, init = {}) => {
+  u = String(u);
+  if (u === "https://redis.test") {
+    const [c, ...a] = JSON.parse(init.body);
+    if (c === "GET") return Response.json({ result: db.get(a[0]) ?? null });
+    if (c === "SET") { if (a.includes("NX") && db.has(a[0])) return Response.json({ result: null }); db.set(a[0], a[1]); return Response.json({ result: "OK" }); }
+    if (c === "DEL") { db.delete(a[0]); return Response.json({ result: 1 }); }
+    if (c === "SCAN") { const p = a[2].replace(/\\(.)/g, "$1").slice(0, -1); return Response.json({ result: ["0", [...db.keys()].filter(k => k.startsWith(p))] }); }
+  }
+  if (u.startsWith("https://api.sandbox.lulu.com/auth/")) {
+    sent.tokens++; assert.equal(init.headers.Authorization, "Basic " + btoa("lkey:lsecret")); assert.equal(init.body, "grant_type=client_credentials");
+    return Response.json({ access_token: "tok", expires_in: 3600 });
+  }
+  if (u === "https://api.sandbox.lulu.com/print-jobs/" && init.method === "POST") {
+    assert.equal(init.headers.Authorization, "Bearer tok");
+    if (luluFail) return Response.json({ shipping_address: { detail: { errors: [{ path: "postcode", message: "invalid" }] } } }, { status: 400 });
+    const b = JSON.parse(init.body); sent.lulu.push(b);
+    return Response.json({ id: ++luluJob, status: { name: "CREATED" }, external_id: b.external_id }, { status: 201 });
+  }
+  if (u.startsWith("https://api.sandbox.lulu.com/print-jobs/") && init.method === "GET") {
+    const id = u.split("/").at(-2);
+    return Response.json({ id: Number(id), external_id: jobOrder[id], status: { name: "IN_PRODUCTION" } });
+  }
+  if (u === "https://api.sandbox.lulu.com/webhooks/") { sent.hooks.push(JSON.parse(init.body)); return Response.json({ id: "wh_1", ...JSON.parse(init.body) }, { status: 201 }); }
+  if (u === "https://api.resend.com/emails") { sent.email.push(JSON.parse(init.body)); return Response.json({ id: "em_1" }); }
+  if (u.startsWith("https://api.stripe.com/")) return Response.json({ url: "https://checkout.stripe.test/c/1" });
+  return new Response("ok");
+};
+const jobOrder = {};
+Object.assign(process.env, {
+  KV_REST_API_URL: "https://redis.test", KV_REST_API_TOKEN: "rtok", STRIPE_SECRET_KEY: "sk_test", STRIPE_WEBHOOK_SECRET: "whsec_t",
+  ADMIN_TOKEN: "adm", SITE_URL: "https://letters.test", LULU_CLIENT_KEY: "lkey", LULU_CLIENT_SECRET: "lsecret",
+  LULU_CONTACT_EMAIL: "jp@noparade.store", RESEND_API_KEY: "re_x", EMAIL_FROM: "Letters to God <orders@noparade.store>", CRON_SECRET: "cron",
+});
+const { default: handler } = await import("./api/[...path].js");
+const { READY } = await import("./lib/print-ready.js");
+const { fileUrl } = await import("./lib/lulu.js");
+
+const call = async (method, path, body, headers = {}) => {
+  const raw = body == null ? "" : typeof body === "string" ? body : JSON.stringify(body);
+  const req = Readable.from(raw ? [Buffer.from(raw)] : []); Object.assign(req, { method, url: path, headers: { host: "letters.test", "x-forwarded-proto": "https", ...headers } });
+  const out = { headers: {} }; const res = { setHeader: (k, v) => (out.headers[k.toLowerCase()] = v), end: b => { out.body = b ? b.toString() : ""; out.done(); } };
+  await new Promise(done => { out.done = done; Object.defineProperty(res, "statusCode", { set: v => (out.status = v), get: () => out.status }); handler(req, res); });
+  return out;
+};
+const hex = async (secret, msg) => { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))].map(x => x.toString(16).padStart(2, "0")).join(""); };
+const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+const book = (o = {}) => ({ kind: "book", volume: "god", months: 12, mode: "deep", name: "Marielle", start_date: day, tz: "America/New_York", qty: 1, ...o });
+const pay = async (lines, extra = {}) => {
+  const r = await call("POST", "/api/checkout", { email: "a@b.co", lines }, { "content-type": "application/json" }); assert.equal(r.status, 200, r.body);
+  const id = JSON.parse(r.body).id;
+  const e = JSON.stringify({ type: "checkout.session.completed", data: { object: { id: "cs_" + id, payment_status: "paid", amount_total: 5300, metadata: { order_id: id },
+    customer_details: { email: "a@b.co", phone: "+1 201 555 0100" }, shipping_details: { name: "Ana Bobo", address: { line1: "1 Broadway", city: "Bayonne", state: "NJ", postal_code: "07002", country: "US" } }, ...extra } } });
+  const t = Math.floor(Date.now() / 1000);
+  assert.equal((await call("POST", "/api/stripe-webhook", e, { "stripe-signature": `t=${t},v1=${await hex("whsec_t", `${t}.${e}`)}` })).status, 200);
+  return id;
+};
+const order = id => JSON.parse(db.get("order:" + id));
+
+// 1. A paid Volume I order goes straight to Lulu, with signed file links and the customer's address.
+const id1 = await pay([book(), book({ mode: "daily", qty: 2, name: "" })]);
+let o = order(id1);
+assert.equal(o.status, "sent_to_print"); assert.equal(o.lulu.job_id, 1001); assert.equal(o.lulu.env, "sandbox"); assert.equal(o.printer_order_id, "1001");
+const job = sent.lulu[0]; jobOrder[1001] = id1;
+assert.equal(job.external_id, id1); assert.equal(job.contact_email, "jp@noparade.store"); assert.equal(job.shipping_level, "MAIL");
+assert.deepEqual(job.shipping_address, { name: "Ana Bobo", street1: "1 Broadway", city: "Bayonne", state_code: "NJ", postcode: "07002", country_code: "US", phone_number: "+1 201 555 0100", email: "a@b.co" });
+assert.deepEqual(job.line_items.map(li => [li.title, li.quantity, li.external_id]), [["Letters to God, 12 moons · Marielle", 1, id1 + "-1"], ["Letters to God, 12 moons", 2, id1 + "-2"]]);
+assert.ok(job.line_items.every(li => li.pod_package_id === "0583X0827BWSTDCW060UW444MXX"));
+const iurl = new URL(job.line_items[0].printable_normalization.interior.source_url);
+assert.equal(iurl.origin + iurl.pathname, "https://letters.test/api/print-file");
+assert.equal(iurl.searchParams.get("k"), "interior"); assert.equal(iurl.searchParams.get("n"), "Marielle"); assert.equal(iurl.searchParams.get("s"), day);
+assert.equal(sent.tokens, 1);
+
+// 2. Editions whose prompts aren't written yet (Volumes II and III, so also the trilogy) are held, not sent.
+sent.lulu.length = 0;
+const id2 = await pay([book({ volume: "body", months: 3 })]);
+o = order(id2);
+assert.equal(o.status, "needs_attention"); assert.equal(sent.lulu.length, 0); assert.match(o.history.at(-1).note, /Letters to My Body \(3 moons\) can't be printed yet: prompts are written for 1 of the 12/);
+o = order(await pay([book({ kind: "set" })]));
+assert.equal(o.status, "needs_attention"); assert.equal(sent.lulu.length, 0); assert.match(o.history.at(-1).note, /Letters to Future Me \(12 moons\).*Letters to My Body \(12 moons\)/);
+
+// 3. Lulu refuses the job → Problem, with Lulu's reason; the owner can send it again from the order page.
+luluFail = true;
+const id3 = await pay([book({ months: 3 })]);
+o = order(id3); assert.equal(o.status, "problem"); assert.match(o.lulu_error, /Lulu said 400/); assert.equal(o.lulu_tries, 1);
+luluFail = false;
+const login = await call("POST", "/admin/login", "password=adm", { "content-type": "application/x-www-form-urlencoded" });
+const cookie = login.headers["set-cookie"].split(";")[0];
+let r = await call("GET", "/admin/order/" + id3, null, { cookie });
+assert.match(r.body, /Send to Lulu now/); assert.match(r.body, /Lulu said 400/);
+r = await call("POST", `/admin/order/${id3}/lulu`, "action=send", { cookie, "content-type": "application/x-www-form-urlencoded", origin: "https://letters.test" });
+assert.equal(r.status, 303); o = order(id3); assert.equal(o.status, "sent_to_print"); assert.equal(o.lulu.by, "owner"); jobOrder[o.lulu.job_id] = id3;
+r = await call("POST", `/admin/order/${id3}/lulu`, "action=send", { cookie, "content-type": "application/x-www-form-urlencoded", origin: "https://letters.test" });
+assert.equal(sent.lulu.length, 1);                                                    // already at Lulu: a second press does nothing
+
+// 4. Lulu's status webhooks move the order along; SHIPPED stores tracking and emails the customer once.
+const luluHook = async payload => { const raw = JSON.stringify(payload); return call("POST", "/api/lulu-webhook", raw, { "lulu-hmac-sha256": await hex("lsecret", raw) }); };
+assert.equal((await call("POST", "/api/lulu-webhook", "{}", { "lulu-hmac-sha256": "00" })).status, 401);
+await luluHook({ topic: "PRINT_JOB_STATUS_CHANGED", data: { id: 1001, external_id: id1, status: { name: "IN_PRODUCTION" } } });
+assert.equal(order(id1).status, "printing");
+const shipped = { topic: "PRINT_JOB_STATUS_CHANGED", data: { id: 1001, external_id: id1, status: { name: "SHIPPED" },
+  line_items: [{ tracking_id: "9400111", tracking_urls: ["https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111"], carrier_name: "USPS" }] } };
+await luluHook(shipped); await luluHook(shipped);
+o = order(id1);
+assert.equal(o.status, "shipped"); assert.deepEqual(o.tracking, { carrier: "USPS", number: "9400111", url: "https://tools.usps.com/go/TrackConfirmAction?tLabels=9400111" });
+assert.equal(sent.email.length, 1); assert.deepEqual(sent.email[0].to, ["a@b.co"]); assert.match(sent.email[0].subject, new RegExp(id1));
+assert.match(sent.email[0].text, /Peace be with you, Ana\./); assert.match(sent.email[0].text, /tLabels=9400111/);
+await luluHook({ topic: "PRINT_JOB_STATUS_CHANGED", data: { id: 1001, external_id: id1, status: { name: "IN_PRODUCTION" } } });
+assert.equal(order(id1).status, "shipped");                                           // late, out-of-order updates never move it backwards
+await luluHook({ topic: "PRINT_JOB_STATUS_CHANGED", data: { id: 999, external_id: id1, status: { name: "REJECTED" } } });
+assert.equal(order(id1).status, "shipped");                                           // a job that isn't this order's is ignored
+
+// 5. Rejected by Lulu → Problem, and it can be sent again.
+await luluHook({ topic: "PRINT_JOB_STATUS_CHANGED", data: { id: order(id3).lulu.job_id, external_id: id3, status: { name: "REJECTED", message: "Interior file could not be downloaded" } } });
+o = order(id3); assert.equal(o.status, "problem"); assert.match(o.lulu_error, /rejected the job\. Interior file could not be downloaded/);
+assert.match((await call("GET", "/admin/order/" + id3, null, { cookie })).body, /Send to Lulu again/);
+
+// 6. Daily sweep: sends orders that missed the webhook path, checks jobs at the printer.
+const stuck = { id: "LTG-STUCK", status: "paid", paid_at: new Date().toISOString(), email: "s@b.co", phone: "1", order: { lines: [book({ months: 6 })] },
+  ship_to: { name: "S", address: { line1: "2 Ave", city: "Bayonne", state: "NJ", postal_code: "07002", country: "US" } } };
+db.set("order:LTG-STUCK", JSON.stringify(stuck));
+assert.equal((await call("GET", "/api/cron/lulu")).status, 401);
+r = await call("GET", "/api/cron/lulu", null, { authorization: "Bearer cron" }); assert.equal(r.status, 200);
+assert.equal(JSON.parse(r.body).sent, 1); assert.equal(order("LTG-STUCK").status, "sent_to_print");
+jobOrder[order("LTG-STUCK").lulu.job_id] = "LTG-STUCK";
+r = await call("GET", "/api/cron/lulu", null, { authorization: "Bearer cron" });
+assert.equal(order("LTG-STUCK").status, "printing");                                 // pulled IN_PRODUCTION from Lulu
+assert.equal(sent.tokens, 1);                                                         // the Lulu sign-in is reused, not repeated
+
+// 7. Owner pages: connection panel, and connecting Lulu's status updates.
+r = await call("GET", "/admin", null, { cookie });
+assert.match(r.body, /SANDBOX/); assert.match(r.body, /Status updates not connected yet/);
+r = await call("POST", "/admin/lulu/webhook", "", { cookie, origin: "https://letters.test" });
+assert.equal(r.status, 303); assert.deepEqual(sent.hooks[0], { topics: ["PRINT_JOB_STATUS_CHANGED"], url: "https://letters.test/api/lulu-webhook" });
+assert.match((await call("GET", "/admin", null, { cookie })).body, /Status updates connected/);
+
+// 8. Volume readiness in lib/print-ready.js matches the Python prompt files.
+let py = null; try { py = JSON.parse(execFileSync("python3", ["-c", "import sys,json; sys.path.insert(0,'print'); import build; print(json.dumps({k: build.ready_commands(k) for k in ('god','future','body')}))"]).toString()); } catch {}
+if (py) assert.deepEqual(READY, py); else console.log("(skipped: python3 with reportlab/ephem not installed)");
+
+// 9. The links the Node side signs are accepted by the Python print-file function, which returns a real PDF.
+if (py) {
+  const vol2 = new URL(await fileUrl({ SITE_URL: "https://letters.test", ADMIN_TOKEN: "adm" }, { volume: "future", months: 3, mode: "deep", name: "", start_date: day, tz: "America/Chicago" }, "interior"));
+  const out = execFileSync("python3", ["-c", `
+import os, sys, io, importlib.util
+os.environ["ADMIN_TOKEN"] = "adm"
+spec = importlib.util.spec_from_file_location("pf", "api/print-file.py"); pf = importlib.util.module_from_spec(spec); spec.loader.exec_module(pf)
+class H(pf.handler):
+    def __init__(self, path): self.path, self.command, self.wfile, self.codes = path, "GET", io.BytesIO(), []
+    def send_response(self, c): self.codes.append(c)
+    def send_header(self, *a): pass
+    def end_headers(self): pass
+for url in sys.argv[1:]:
+    h = H(url); h.do_GET(); print(h.codes[0], h.wfile.getvalue()[:5])
+`, iurl.pathname + iurl.search, "/api/print-file" + new URL(job.line_items[0].printable_normalization.cover.source_url).search,
+     (iurl.pathname + iurl.search).replace("n=Marielle", "n=Someone"), vol2.pathname + vol2.search]).toString().trim().split("\n");
+  assert.equal(out[0], "200 b'%PDF-'");                                              // interior
+  assert.equal(out[1], "200 b'%PDF-'");                                              // cover
+  assert.match(out[2], /^403/);                                                       // tampered link
+  assert.match(out[3], /^422/);                                                       // Volume II isn't written yet
+}
+console.log("lulu tests passed");
