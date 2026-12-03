@@ -25,7 +25,12 @@ Static site in `public/`, and one Vercel Function (`api/[...path].js`) that does
 
 ## Changing the site
 
-`public/` is the built site. To rebuild it from source: run `python build.py --site https://letters.noparade.store` in the source folder, copy `dist/deploy/*` into `public/` (delete its `_headers`; `vercel.json` carries the headers), and set `endpoint: "/api"` in `public/config.js`. After launch, `public/config.js` is where you set `legalDraft: false` once you have reviewed the legal pages, and the real `leadTime`.
+The pages, styles and animations live in `site/app.js` and `site/app.css`. Edit those, then run
+`python site/build.py` (needs `pip install playwright && python -m playwright install chromium` once). It copies them into
+`public/assets/` with fresh file names (so browsers pick up the change), and saves each page's rendered HTML into
+`public/…/index.html` so search engines and link previews see the current page. `--shots` also saves phone and desktop
+screenshots to `site/shots/` and fails if any page scrolls sideways. Fonts are served from `public/assets/fonts/`.
+After launch, `public/config.js` is where you set `legalDraft: false` once you have reviewed the legal pages, and the real `leadTime`.
 
 ## Notes
 

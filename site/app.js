@@ -144,40 +144,69 @@ function route() {
   if (AFTER[r.id]) AFTER[r.id](r);
   initReveals();
   window.scrollTo(0, 0);
+  if (typeof onScroll === "function" && !REDUCED) onScroll();
   window.__rendered = r.id;
 }
 
 /* ===== chrome: header, footer, drawer ===== */
 function nextNewMoon() { return lunations(Date.now(), 1)[0][0]; }
+// The moon right now: angle since the last New Moon (0 new, 180 full), how much is lit, and its name.
+function moonNow(t = Date.now()) {
+  const L2 = lunations(t - 31 * 864e5, 2), news = [L2[0][0], L2[1][0], lunations(t, 1)[0][0]].filter((x, i, a) => a.indexOf(x) === i).sort((a, b) => a - b);
+  let prev = news[0], next = news[news.length - 1];
+  for (let i = 0; i < news.length - 1; i++) if (news[i] <= t && t < news[i + 1]) { prev = news[i]; next = news[i + 1]; }
+  const f = Math.min(1, Math.max(0, (t - prev) / (next - prev))), theta = f * 360, lit = Math.round((1 - Math.cos(theta * Math.PI / 180)) / 2 * 100);
+  const names = ["New Moon", "Waxing crescent", "First Quarter", "Waxing gibbous", "Full Moon", "Waning gibbous", "Last Quarter", "Waning crescent"];
+  return { theta, lit, name: names[Math.round(f * 8) % 8] };
+}
+// Next of the four stations (New, First Quarter, Full, Last Quarter) after now.
+function nextStation(t = Date.now()) {
+  const L2 = lunations(t - 31 * 864e5, 3).flat().map((x, i) => [x, STATION[i % 4]]).filter(x => x[0] > t).sort((a, b) => a[0] - b[0]);
+  return { at: L2[0][0], name: L2[0][1] };
+}
+function countdown(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return `${pad(d)}D ${pad(h)}H ${pad(m)}M ${pad(x)}S`;
+}
+const clock = (ms, tz) => new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false, timeZoneName: "short" }).format(ms);
+const chars = (t, cls = "ch") => [...t].map((c, i) => c === " " ? `<span class="sp"> </span>` : `<span class="${cls}" style="--i:${i}">${esc(c)}</span>`).join("");
+const regs = () => `<i class="rg tl" aria-hidden="true"></i><i class="rg tr" aria-hidden="true"></i><i class="rg bl" aria-hidden="true"></i><i class="rg br" aria-hidden="true"></i>`;
 function chrome() {
-  const hub = [["Bayonne Athletics", "https://ba-athletics.com"], ["No Parade F.C.", "https://npfc.noparade.store"], ["Human Weather Press", "https://humanweather.press"], ["Human Weather Social", "https://humanweather.social"]];
-  const hubLinks = hub.map(h => `<a href="${h[1]}" target="_blank" rel="noopener">${h[0]}</a>`).join("");
-  const nm = nextNewMoon();
+  const nm = nextNewMoon(), tz = guessZone(), now = moonNow();
   return `<a class="skip" href="#main" data-skip>Skip to content</a>
-<div class="hubbar"><div class="wrap"><a class="mark" href="https://www.noparade.store/" target="_blank" rel="noopener">NO PARADE</a><nav aria-label="No Parade network">${hubLinks}</nav></div></div>
-<div class="announce">Next New Moon: <b>${fmt(nm, guessZone())}</b>. ${L("/shop/", "Start a book on it")} &middot; Printed to order &middot; Ships to the United States</div>
+<div class="mast"><div class="wrap">
+  <span>Vol. I &middot; II &middot; III</span>
+  <span class="mid">Prayer, dated to the moon</span>
+  <span class="live" data-phase><span class="mini">${moonSvg(now.theta, 7)}</span><b data-phase-name>${now.name}</b>&nbsp;&middot;&nbsp;<span data-phase-lit>${now.lit}</span>% lit</span>
+</div></div>
+<div class="ticker" role="note"><div class="wrap">
+  <span class="k">Next New Moon</span><span class="v">${fmt(nm, tz)} &middot; ${clock(nm, tz)}</span>
+  <span class="k hide-s">Opens in</span><span class="v cd" data-count="${nm}">${countdown(nm - Date.now())}</span>
+  ${L("/shop/", "Start a book on it &rarr;", "go")}
+</div></div>
 <header class="site"><div class="wrap bar">
   <button class="burger" id="burger" aria-label="Open menu" aria-expanded="false" aria-controls="nav">${ICON.menu}</button>
-  <a class="brand" data-l="/" href="${href("/")}">${moonSvg(90, 11)}<span>Letters to God</span></a>
+  <a class="brand" data-l="/" href="${href("/")}" aria-label="Letters to God, home"><span class="bm">${moonSvg(now.theta, 11)}</span><span>Letters to God</span></a>
   <nav class="nav" id="nav" aria-label="Main">
-    <div class="navhead"><a class="brand" data-l="/" href="${href("/")}">${moonSvg(90, 11)}<span>Letters to God</span></a><button class="x" id="navX" aria-label="Close menu">&times;</button></div>
-    <div class="navitem"><a data-l="/shop/" href="${href("/shop/")}">Shop</a><button class="chev" id="chev" aria-label="Show the volumes" aria-expanded="false">${ICON.chev}</button>
-      <div class="mega">${ORDER.map(k => `<a data-l="${prodPath(k)}" href="${href(prodPath(k))}">${img(PROD[k].cover, PROD[k].title, ' loading="lazy"')}<b>${PROD[k].title}</b><span>${k === "set" ? money(PRICE.set) + " · three books" : "from " + money(PRICE[3])}</span></a>`).join("")}</div></div>
-    ${L("/books/the-trilogy/", "The trilogy")}${L("/about/", "About")}${L("/faqs/", "FAQs")}${L("/contact/", "Contact")}
+    <div class="navhead"><a class="brand" data-l="/" href="${href("/")}"><span class="bm">${moonSvg(now.theta, 11)}</span><span>Letters to God</span></a><button class="x" id="navX" aria-label="Close menu">&times;</button></div>
+    <div class="navitem"><a data-l="/shop/" href="${href("/shop/")}"><i>01</i>Shop</a><button class="chev" id="chev" aria-label="Show the volumes" aria-expanded="false">${ICON.chev}</button>
+      <div class="mega">${ORDER.map(k => `<a data-l="${prodPath(k)}" href="${href(prodPath(k))}">${img(PROD[k].cover, PROD[k].title, ' loading="lazy"')}<em>${k === "set" ? "I–III" : PROD[k].roman}</em><b>${PROD[k].title}</b><span>${k === "set" ? money(PRICE.set) + " · three books" : "from " + money(PRICE[3])}</span></a>`).join("")}</div></div>
+    <a data-l="/books/the-trilogy/" href="${href("/books/the-trilogy/")}"><i>02</i>The trilogy</a><a data-l="/about/" href="${href("/about/")}"><i>03</i>About</a><a data-l="/faqs/" href="${href("/faqs/")}"><i>04</i>FAQs</a><a data-l="/contact/" href="${href("/contact/")}"><i>05</i>Contact</a>
   </nav>
-  <button class="cartbtn" id="cartBtn" aria-label="Open cart, 0 items" aria-haspopup="dialog">${'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>'}<span class="lbl">Cart</span><span class="count" data-n="0">0</span></button>
+  <button class="cartbtn" id="cartBtn" aria-label="Open cart, 0 items" aria-haspopup="dialog"><span class="lbl">Cart</span><span class="count" data-n="0">0</span></button>
 </div></header>
 <main id="main" tabindex="-1"></main>
 <footer class="site"><div class="wrap">
+  <p class="bigsign" aria-hidden="true">${chars("Peace be with you.", "fc")}</p>
   <div class="fgrid">
-    <div class="nl"><h3>Peace be with you.</h3><p class="msg" style="max-width:38ch">A short note when a new volume or edition ships. Nothing else, and you can leave at any time.</p>
+    <div class="nl"><p class="eyebrow">Letters &middot; occasional</p><p class="msg" style="max-width:38ch">A short note when a new volume or edition ships. Nothing else, and you can leave at any time.</p>
       <form id="nlForm" novalidate><label class="hp" aria-hidden="true">Website<input type="text" name="hp" tabindex="-1" autocomplete="off"></label><input type="email" id="nlEmail" placeholder="you@example.com" autocomplete="email" aria-label="Email address" required><button class="btn" type="submit">Subscribe</button></form>
       <p class="msg" id="nlMsg" role="status"></p></div>
     <div><h4>Shop</h4><ul>${ORDER.map(k => `<li>${L(prodPath(k), PROD[k].title)}</li>`).join("")}<li>${L("/shop/", "All journals")}</li></ul></div>
     <div><h4>Support</h4><ul><li>${L("/faqs/", "FAQs")}</li><li>${L("/delivery-and-returns/", "Delivery and returns")}</li><li>${L("/contact/", "Contact")}</li><li>${L("/terms/", "Terms of sale")}</li><li>${L("/privacy/", "Privacy")}</li></ul></div>
-    <div><h4>No Parade</h4><ul><li>${L("/about/", "About")}</li><li><a href="https://www.noparade.store/" target="_blank" rel="noopener">No Parade</a></li>${hub.map(h => `<li><a href="${h[1]}" target="_blank" rel="noopener">${h[0]}</a></li>`).join("")}</ul></div>
+    <div><h4>The journal</h4><ul><li>${L("/about/", "About")}</li><li>${L("/books/the-trilogy/", "The trilogy")}</li></ul></div>
   </div>
-  <div class="fbase"><span>&copy; 2026 NO PARADE &middot; Letters to God</span><span>United States &middot; USD</span><span>Scripture: King James Version</span></div>
+  <div class="fbase"><span>&copy; 2026 NO PARADE &middot; Letters to God</span><span>Scripture: King James Version</span><span>United States &middot; USD</span><span data-phase-foot>${moonNow().name} &middot; ${moonNow().lit}% lit</span></div>
 </div></footer>
 <div class="scrim" id="scrim"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" inert>
@@ -307,11 +336,12 @@ function postJSON(path, body) {
 const fromPrice = k => (k === "set" ? money(PRICE.set) : "From " + money(PRICE[3]));
 function card(k) {
   const p = PROD[k];
-  return `<a class="card ${k}" data-l="${prodPath(k)}" href="${href(prodPath(k))}">
-    <div class="ph">${img(p.cover, k === "set" ? "The three volumes of Letters to God side by side" : p.title + ", Volume " + p.roman, ' loading="lazy"')}${k === "set" ? '<span class="badge">Save $15</span>' : ""}</div>
-    <div><p class="num">${k === "set" ? "Volumes I, II, III" : "Volume " + p.roman}</p><h3>${p.title}</h3></div>
+  return `<a class="card ${k} reveal" data-l="${prodPath(k)}" href="${href(prodPath(k))}">
+    <div class="ctop"><span class="rn" aria-hidden="true">${k === "set" ? "I–III" : p.roman}</span><span class="num">${k === "set" ? "Volumes I, II, III" : "Volume " + p.roman}</span></div>
+    <div class="ph">${img(p.cover, k === "set" ? "The three volumes of Letters to God side by side" : p.title + ", Volume " + p.roman, ' loading="lazy"')}${k === "set" ? '<span class="badge">Save $15</span>' : ""}${regs()}</div>
+    <h3>${p.title}</h3>
     <p class="sub">${k === "set" ? "One of each, twelve moons apiece, as three separate books." : p.blurb}</p>
-    <p class="from">${fromPrice(k)}</p></a>`;
+    <p class="from"><span class="chip">${fromPrice(k)}</span><span class="arrow" aria-hidden="true">&rarr;</span></p></a>`;
 }
 function tiles() {
   const t = [["moon", "Dated to the moon", "Four stations a moon (New Moon, First Quarter, Full Moon, Last Quarter) and four midpoints between them that ask what changed. Every date is calculated for your start day and your time zone."],
@@ -344,7 +374,7 @@ const XP = {
 };
 function xpanel(i, o) {
   return `<div class="xpanel reveal${i % 2 ? " flip" : ""}"><div class="xtext"><p class="eyebrow">${o.eyebrow}</p><h3>${o.h2}</h3><p class="body">${o.body}</p>${o.extra || ""}</div>
-    <div class="xmedia"><button type="button" class="xzoom" data-img="${o.imgKey}" data-alt="${esc(o.alt)}" aria-label="View this page larger">${img(o.imgKey, o.alt, ' loading="lazy"')}</button><p class="figcap">${o.cap}</p></div></div>`;
+    <div class="xmedia"><button type="button" class="xzoom" data-img="${o.imgKey}" data-alt="${esc(o.alt)}" aria-label="View this page larger">${img(o.imgKey, o.alt, ' loading="lazy"')}</button><p class="figcap"><span class="chip">${o.cap.split(" · ")[0]}</span> ${o.cap.split(" · ").slice(1).join(" · ")}</p></div></div>`;
 }
 function experienceSection(k) {
   const p = PROD[k];
@@ -398,71 +428,86 @@ function bindMakingRail() {
 }
 
 /* ===== pages ===== */
-PAGES_FN.home = () => `
-<section class="hero"><div class="wrap">
-  <div>
-    <p class="eyebrow">A NO PARADE journal · Dated to the moon</p>
-    <h1>One command a week. <em>Twelve moons.</em></h1>
-    <p class="lede">A hardcover prayer journal that opens on a real New Moon and turns with the moon. Forty-eight commands of Jesus in the King James words, one at each week&rsquo;s station, and a page left for yours. Printed to order with your name and your start date.</p>
-    <div class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/about/", "About the books", "btn ghost")}</div>
-    <p class="fine">FROM ${money(PRICE[3])} · A5 HARDCOVER · SHIPS TO THE UNITED STATES</p>
+PAGES_FN.home = () => {
+  const tz = guessZone(), nm = nextNewMoon(), st = nextStation(), now = moonNow();
+  const names = DATA.names.map((n, i) => `<span><i>${pad(i + 1)}</i>${esc(n[1])}</span>`).join("");
+  return `
+<section class="hero">
+  <div class="wrap">
+    <div class="hmeta"><span>A journal in lunar months</span><span>No. I &mdash; III</span><span>Printed to order</span></div>
+    <h1 class="mega-title" aria-label="Letters to God">
+      <span class="row r1" aria-hidden="true">${chars("Letters")}</span>
+      <span class="row r2" aria-hidden="true">${chars("To G")}<span class="ch moonO" style="--i:4">${moonSvg(now.theta, 50)}</span><span class="ch" style="--i:5">D</span></span>
+    </h1>
+    <div class="hgrid">
+      <div class="hcopy">
+        <ol class="hindex" aria-label="On this page">${[["journals", "The journals"], ["week", "How a week works"], ["full", "At the Full Moon"], ["midpoints", "What changed"], ["trilogy", "The trilogy"], ["commands", "Forty-eight commands"]].map(x => `<li><a href="#${x[0]}"><span>${x[1]}</span></a></li>`).join("")}</ol>
+        <div class="hstack"><p class="kicker"><b>Letters to God</b> is a hardcover prayer journal that opens on a real New Moon and turns with the moon.</p>
+        <p class="lede">Forty-eight commands of Jesus in the King James words, one at each week&rsquo;s station, and a page left for yours. Printed to order with your name and your start date.</p>
+        <div class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/about/", "About the books", "btn ghost")}</div>
+        <p class="coords"><span>${fmt(nm, tz)}</span><span>${clock(nm, tz)}</span><span>New Moon</span></p></div>
+      </div>
+      <a class="herophoto frame" data-l="/books/the-trilogy/" href="${href('/books/the-trilogy/')}">${img("hero_set_sq", "The three Letters to God journals on an oak stool: Volume I standing, Volumes II and III stacked", ' width="1000" height="1000"')}${regs()}
+        <span class="cbar v">Vol. I &middot; II &middot; III &mdash; A5 hardcover</span>
+        <span class="cbar h">${st.name} &middot; ${fmt(st.at, tz)} &middot; ${clock(st.at, tz)}</span></a>
+    </div>
+    <p class="vside" aria-hidden="true">Letters to God &mdash; dated to the moon &mdash; ${money(PRICE[3])} &ndash; ${money(PRICE.set)}</p>
   </div>
-  <a class="herophoto" data-l="/books/the-trilogy/" href="${href('/books/the-trilogy/')}">${img("hero_set_sq", "The three Letters to God journals by NO PARADE on an oak stool: Volume I standing, Volumes II and III stacked", ' width="1000" height="1000"')}</a>
-</div></section>
-<div class="phasebar"><div class="wrap"><p>Procession, not parade. The moon keeps its own schedule either way.</p><div class="phases" aria-hidden="true">${[0, 45, 90, 135, 180, 225, 270, 315].map(t => moonSvg(t, 20)).join("")}</div></div></div>
-<section class="blk"><div class="wrap">
-  <div class="head"><p class="eyebrow">The journals</p><h2>Three ways to write it.</h2><p class="lede">The same 48 commands in three voices. Take the one you need this year, or all three.</p></div>
+</section>
+<div class="marquee" aria-label="The 48 commands, in order"><div class="mtrack">${names}${names}</div></div>
+<div class="phasebar"><div class="wrap"><p>Procession, <em>not parade.</em> The moon keeps its own schedule either way.</p><div class="phases" aria-hidden="true" data-scrub>${[0, 45, 90, 135, 180, 225, 270, 315].map(t => moonSvg(t, 20)).join("")}</div></div></div>
+<section class="blk" id="journals"><div class="wrap">
+  <div class="head reveal"><p class="eyebrow">The journals</p><h2>Three ways <em>to write it.</em></h2><p class="lede">The same 48 commands in three voices. Take the one you need this year, or all three.</p></div>
   <div class="grid">${ORDER.map(card).join("")}</div>
 </div></section>
 <section class="blk"><div class="wrap">${tiles()}</div></section>
-<section class="blk"><div class="wrap duo">
-  <div class="spreadbox">${img("spread_deep_god", "A station spread from Letters to God: on the left the command Repent, Matthew 4:17, and a prompt; on the right a ruled writing page", ' class="spread" width="1166" height="827" loading="lazy"')}<p class="figcap">MOON I · STATION 1 · COMMAND 01 OF 48 · A REAL SPREAD FROM VOLUME I</p></div>
-  <div><p class="eyebrow">How a week works</p><h2 style="margin-top:14px">A station every time the moon turns.</h2>
+<section class="blk" id="week"><div class="wrap duo">
+  <div class="spreadbox frame reveal">${img("spread_deep_god", "A station spread from Letters to God: on the left the command Repent, Matthew 4:17, and a prompt; on the right a ruled writing page", ' class="spread" width="1166" height="827" loading="lazy"')}${regs()}<p class="figcap"><span class="chip">Moon I &middot; Station 1</span> Command 01 of 48 &middot; a real spread from Volume I</p></div>
+  <div class="reveal"><div class="head"><p class="eyebrow">How a week works</p><h2>A station every time <em>the moon turns.</em></h2></div>
     <dl class="kv">
       <div><dt>Left page</dt><dd>One command, in the King James words, and a prompt to answer. In daily mode: seven short lines, one for each day, dated in the margin.</dd></div>
       <div><dt>Right page</dt><dd>Ruled and empty. It is yours.</dd></div>
       <div><dt>The rhythm</dt><dd>Four stations a moon, about a week apart, and four midpoints between them. Twelve moons carry all 48 commands, each once.</dd></div>
     </dl>
-    <div class="tscroll" style="margin-top:22px"><table class="tbl"><thead><tr><th>Edition</th><th>Pages</th><th>Commands</th><th>Price</th></tr></thead><tbody>
-      ${[3, 6, 12].map(m => `<tr><td>${m} moons</td><td>${PAGES[m]}</td><td>${m === 12 ? "All 48" : "1 to " + m * 4}</td><td>${money(PRICE[m])}</td></tr>`).join("")}</tbody></table></div>
+    <div class="editions">${[3, 6, 12].map(m => `<div><b>${m}</b><span>moons</span><small>${PAGES[m]} pages &middot; ${m === 12 ? "all 48" : "1&ndash;" + m * 4}</small><em>${money(PRICE[m])}</em></div>`).join("")}</div>
   </div>
 </div></section>
-<section class="blk"><div class="wrap duo flip">
-  <div><p class="eyebrow">At the Full Moon</p><h2 style="margin-top:14px">Look back on the moon just past.</h2><p class="lede" style="margin-top:14px">The third station of every moon adds a reflection page, three questions on the weeks behind you. Each moon opens with a Psalm and closes with a letter, so a year of writing has a shape you can read back.</p></div>
-  <div class="spreadbox">${img("spread_full_god", "The Full Moon spread: the command Rejoice on the left, the Full Moon reflection on the right", ' class="spread" width="1166" height="827" loading="lazy"')}<p class="figcap">MOON I · FULL MOON SPREAD</p></div>
+<section class="blk" id="full"><div class="wrap duo flip">
+  <div class="reveal"><div class="head"><p class="eyebrow">At the Full Moon</p><h2>Look back on <em>the moon just past.</em></h2></div><p class="lede" style="margin-top:4px">The third station of every moon adds a reflection page, three questions on the weeks behind you. Each moon opens with a Psalm and closes with a letter, so a year of writing has a shape you can read back.</p></div>
+  <div class="spreadbox frame reveal">${img("spread_full_god", "The Full Moon spread: the command Rejoice on the left, the Full Moon reflection on the right", ' class="spread" width="1166" height="827" loading="lazy"')}${regs()}<p class="figcap"><span class="chip">Moon I &middot; Full Moon</span> The reflection spread</p></div>
 </div></section>
-<section class="blk"><div class="wrap duo">
-  <div class="spreadbox">${img("spread_review_god", "The review spread from Letters to God: two pages, each with two dated panels headed Waxing crescent, Waxing gibbous, Waning gibbous and Waning crescent, each asking what has changed", ' class="spread" width="1166" height="827" loading="lazy"')}<p class="figcap">MOON I · WHAT CHANGED · FOUR MIDPOINTS</p></div>
-  <div><p class="eyebrow">Between the stations</p><h2 style="margin-top:14px">Four midpoints ask what changed.</h2><p class="lede" style="margin-top:14px">Halfway between each pair of stations the moon is a crescent or a gibbous. Each moon has one review spread, right after its opening, with a dated panel for each of those four midpoints: waxing crescent, waxing gibbous, waning gibbous and waning crescent. Each asks what has changed since the station before, so you read a year back as a record of change, not only a list of answers.</p></div>
+<section class="blk" id="midpoints"><div class="wrap duo">
+  <div class="spreadbox frame reveal">${img("spread_review_god", "The review spread from Letters to God: two pages, each with two dated panels headed Waxing crescent, Waxing gibbous, Waning gibbous and Waning crescent, each asking what has changed", ' class="spread" width="1166" height="827" loading="lazy"')}${regs()}<p class="figcap"><span class="chip">Moon I &middot; What changed</span> Four midpoints</p></div>
+  <div class="reveal"><div class="head"><p class="eyebrow">Between the stations</p><h2>Four midpoints <em>ask what changed.</em></h2></div><p class="lede" style="margin-top:4px">Halfway between each pair of stations the moon is a crescent or a gibbous. Each moon has a dated panel for each of those four midpoints, and each asks what has changed since the station before, so a year reads back as a record of change, not only a list of answers.</p></div>
 </div></section>
-<section class="blk band"><div class="wrap duo flip">
-  <div>${img("trio_covers", "The three volumes of Letters to God side by side", ' loading="lazy"')}</div>
-  <div><p class="eyebrow">The trilogy</p><h2 style="margin-top:14px">A year, three voices.</h2><p class="lede" style="margin:14px 0 26px">Write to God in Volume I, forward to yourself in Volume II, and from the body in Volume III. Twelve moons each, three separate books, ${money(PRICE.set)} against $144 apart.</p>${L("/books/the-trilogy/", "Personalize the set", "btn")}</div>
+<section class="band" id="trilogy"><div class="wrap bandgrid">
+  <div class="bandimg reveal">${img("trio_covers", "The three volumes of Letters to God side by side", ' loading="lazy"')}</div>
+  <div class="bandtext reveal"><p class="eyebrow">The trilogy</p><h2>A year, <em>three voices.</em></h2><p class="lede">Write to God in Volume I, forward to yourself in Volume II, and from the body in Volume III. Twelve moons each, three separate books, ${money(PRICE.set)} against $144 apart.</p><p class="cta-row">${L("/books/the-trilogy/", "Personalize the set", "btn")}</p></div>
+  <p class="bandv" aria-hidden="true">One year &middot; three books &middot; one moon</p>
 </div></section>
-<section class="blk"><div class="wrap">
-  <div class="head"><p class="eyebrow">Inside every volume</p><h2>Forty-eight commands, one a week.</h2><p class="lede">In the order your moons bring them. Each is printed in the King James words with a prompt beside it.</p></div>
+<section class="blk" id="commands"><div class="wrap">
+  <div class="head reveal"><p class="eyebrow">Inside every volume</p><h2>Forty-eight commands, <em>one a week.</em></h2><p class="lede">In the order your moons bring them. Each is printed in the King James words with a prompt beside it.</p></div>
   ${commandsList()}
 </div></section>
 <section class="blk"><div class="wrap narrow">
-  <div class="head"><p class="eyebrow">Questions</p><h2>Before you order.</h2></div>
+  <div class="head reveal"><p class="eyebrow">Questions</p><h2>Before <em>you order.</em></h2></div>
   <div class="acc">${FAQ[0].items.slice(0, 3).concat(FAQ[1].items.slice(0, 1), FAQ[2].items.slice(0, 2)).map(i => accItem(esc(i.q), `<p>${esc(i.a)}</p>`)).join("")}</div>
   <p style="margin-top:22px">${L("/faqs/", "All questions", "btn ghost")}</p>
 </div></section>`;
+};
 
 PAGES_FN.shop = () => `${crumbs([["Home", "/"], ["Shop"]])}
-<div class="wrap"><div class="pagehead"><p class="eyebrow">The journals</p><h1>Shop</h1><p class="lede">Three volumes and a set, all printed to order. Choose a volume, set your name and start date, and the moon does the rest.</p></div></div>
+<div class="wrap"><div class="pagehead"><p class="eyebrow">The journals</p><h1>Shop <em>the journals.</em></h1><p class="lede">Three volumes and a set, all printed to order. Choose a volume, set your name and start date, and the moon does the rest.</p></div></div>
 <section class="blk" style="border-top:0;padding-top:16px"><div class="wrap"><div class="grid">${ORDER.map(card).join("")}</div></div></section>
 <section class="blk"><div class="wrap">${tiles()}</div></section>`;
 
 PAGES_FN.about = () => `${crumbs([["Home", "/"], ["About"]])}
-<div class="wrap"><div class="pagehead"><p class="eyebrow">About Letters to God</p><h1>Procession, not parade.</h1></div>
+<div class="wrap"><div class="pagehead"><p class="eyebrow">About Letters to God</p><h1>Procession, <em>not parade.</em></h1></div>
 <div class="prose" style="padding-bottom:clamp(48px,8vw,96px)">
   <p class="pull">Prayer keeps time. We wanted a book that did too.</p>
   <h2>Who makes it</h2>
   <p>Letters to God is a NO PARADE journal. NO PARADE is a faith-rooted brand from Bayonne, New Jersey, and its name is a working rule: <em>procession, not parade</em>. A parade is staged to be watched. A procession moves because it is going somewhere, and everyone in it is walking. We borrowed the distinction from Rebecca Solnit, and we use it as the test for everything we make: does it help someone keep walking, or does it only look good going by?</p>
-  <p>Our shorthand for the same idea is PBWY, Peace Be With You, the greeting Jesus gives his friends after the resurrection (John 20:19). It is also how this site signs off.</p>
-  <h2>The family it belongs to</h2>
-  <p>The same brand runs a few projects that share one thesis. <a href="https://npfc.noparade.store" target="_blank" rel="noopener">No Parade F.C.</a> is football culture and apparel with scripture on the things you wear. <a href="https://ba-athletics.com" target="_blank" rel="noopener">Bayonne Athletics</a> is a community brand for Bayonne, made by us for us. <a href="https://humanweather.press" target="_blank" rel="noopener">Human Weather</a> is a somatic wellness project and publication, and the body-first way of paying attention behind Volume III comes from there. Letters to God is the one you write in.</p>
+  <p>The site signs off with <em>peace be with you</em>, the greeting Jesus gives his friends after the resurrection (John 20:19).</p>
   <h2>Why the moon</h2>
   <p>A month is the oldest calendar there is, and you can read it without a device. The moon is new, then half full, then full, then half again, about a week apart. Those four turns became the four stations of each moon in these books, and the crescent and gibbous moons halfway between them became four midpoints, each with a dated page that asks what has changed. You do not have to remember what day to write. You look up.</p>
   <p>The moon happens at one moment everywhere, and the date it falls on depends on where you live, so every book is dated for your start day and your time zone. The phases come from the standard astronomical formulas in Jean Meeus, <em>Astronomical Algorithms</em>, and we checked them against an independent ephemeris library: across all 48 phases of a year, the largest difference was 28 seconds.</p>
@@ -483,7 +528,7 @@ PAGES_FN.faqs = () => `${crumbs([["Home", "/"], ["FAQs"]])}
 <div class="narrow" style="padding-bottom:clamp(48px,8vw,96px)">${faqHtml(FAQ)}</div></div>`;
 
 PAGES_FN.delivery = () => `${crumbs([["Home", "/"], ["Delivery and returns"]])}
-<div class="wrap"><div class="pagehead"><p class="eyebrow">Delivery and returns</p><h1>How your book gets to you.</h1></div>
+<div class="wrap"><div class="pagehead"><p class="eyebrow">Delivery and returns</p><h1>How your book <em>gets to you.</em></h1></div>
 <div class="prose" style="padding-bottom:clamp(48px,8vw,96px)">
   <ol class="steps">
     <li><span><b>You order.</b>Your name, start date and time zone are saved with the order.</span></li>
@@ -553,7 +598,7 @@ PAGES_FN.privacy = () => `${crumbs([["Home", "/"], ["Privacy"]])}
 </div></div>`;
 
 PAGES_FN.contact = () => `${crumbs([["Home", "/"], ["Contact"]])}
-<div class="wrap"><div class="pagehead"><p class="eyebrow">Contact</p><h1>Write to us.</h1><p class="lede">About an order, a gift, ten or more copies, or anything else. Include your order number if you have one.</p></div>
+<div class="wrap"><div class="pagehead"><p class="eyebrow">Contact</p><h1>Write <em>to us.</em></h1><p class="lede">About an order, a gift, ten or more copies, or anything else. Include your order number if you have one.</p></div>
 <div class="narrow" style="padding-bottom:clamp(48px,8vw,96px);margin-left:0"><form class="form" id="contactForm" novalidate>
   <label class="hp" aria-hidden="true">Website<input type="text" name="hp" tabindex="-1" autocomplete="off"></label>
   <div class="row2"><div class="field"><label for="c-name">Name</label><input type="text" id="c-name" autocomplete="name" maxlength="80"></div>
@@ -565,7 +610,7 @@ PAGES_FN.contact = () => `${crumbs([["Home", "/"], ["Contact"]])}
 
 PAGES_FN["thank-you"] = () => {
   const id = (curQuery().get("order") || "").toUpperCase(), ok = /^LTG-[A-Z0-9]{8}$/.test(id);
-  return `<div class="wrap"><div class="pagehead"><p class="eyebrow">Order confirmed${ok ? " · " + esc(id) : ""}</p><h1>Thank you.</h1><p class="lede">Your order is in. A receipt is on its way to the email you gave at checkout.</p></div>
+  return `<div class="wrap"><div class="pagehead"><p class="eyebrow">Order confirmed${ok ? " · " + esc(id) : ""}</p><h1>Thank <em>you.</em></h1><p class="lede">Your order is in. A receipt is on its way to the email you gave at checkout.</p></div>
   <ol class="steps" style="padding-bottom:24px">
     <li><span><b>We make your files.</b>Your name and every date are set from what you chose, usually within a day.</span></li>
     <li><span><b>Your book is printed.</b>Printed to order, then handed to the carrier.</span></li>
@@ -574,7 +619,7 @@ PAGES_FN["thank-you"] = () => {
   <p class="msg" style="max-width:60ch;margin-bottom:24px">Something not right, or a name or date to fix? Write to us right away, before your files go to print${ok ? ", and quote " + esc(id) : ""}.</p>
   <p class="cta-row" style="margin-bottom:clamp(48px,8vw,96px)">${L("/shop/", "Keep browsing", "btn")}${L("/contact/", "Contact us", "btn ghost")}</p></div>`;
 };
-PAGES_FN["404"] = () => `<div class="wrap"><div class="pagehead"><p class="eyebrow">404</p><h1>Nothing here.</h1><p class="lede">That page has gone or never was.</p><p class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/", "Home", "btn ghost")}</p></div></div>`;
+PAGES_FN["404"] = () => `<div class="wrap"><div class="pagehead"><p class="eyebrow">404</p><h1>Nothing <em>here.</em></h1><p class="lede">That page has gone or never was.</p><p class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/", "Home", "btn ghost")}</p></div></div>`;
 
 AFTER.contact = () => {
   $("#contactForm").addEventListener("submit", async e => {
@@ -611,7 +656,7 @@ function pdpPage(k) {
     ["Type", "Cormorant Garamond and IBM Plex Mono"], ["Scripture", "King James Version"], ["Language", "English"], ["Printing", "On demand, per order, by a print partner"]];
   return `${crumbs([["Home", "/"], ["Shop", "/shop/"], [p.title]])}
 <div class="wrap"><div class="pdp">
-  <div class="gallery"><div class="gmain" id="gMain" data-i="0"${first[0] === "trio_covers" ? ' data-bg="light"' : ""}>${img(first[0], first[1], ` id="gImg" class="${first[2] ? "shadowed" : ""}"`)}<span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span></div>
+  <div class="gallery"><div class="gmain frame" id="gMain" data-i="0"${first[0] === "trio_covers" ? ' data-bg="light"' : ""}>${img(first[0], first[1], ` id="gImg" class="${first[2] ? "shadowed" : ""}"`)}${regs()}<span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span></div>
     <div class="gthumbs">${G.map((g, i) => `<button type="button" data-img="${g[0]}" data-alt="${esc(g[1])}" data-sh="${g[2]}" aria-label="${esc(g[1])}"${i === 0 ? ' aria-current="true"' : ""}>${img(g[0], "", ' loading="lazy"')}</button>`).join("")}</div></div>
   <div class="buy ${k}">
     <p class="num">${set ? "Volumes I, II and III" : "Volume " + p.roman + " · " + p.tag}</p>
@@ -644,7 +689,7 @@ function pdpPage(k) {
   </div>
 </div></div>
 ${makingSection(k)}
-<section class="blk statement" style="--accent:var(--v-${set ? "god" : k})"><div class="wrap"><p>${p.statement}</p></div></section>
+<section class="blk statement" style="--accent:var(--v-${set ? "god" : k})"><div class="wrap"><p class="reveal">${p.statement}</p></div></section>
 <section class="blk"><div class="wrap">${tiles()}</div></section>
 <section class="blk experience"><div class="wrap"><div class="head reveal"><p class="eyebrow">Inside the book</p><h2>${set ? "Three ways into the same year." : "The rhythm of a year."}</h2><p class="lede">${set ? "One year, three voices — the same forty-eight commands, answered differently in each volume." : "Every station follows the same shape: a command, a page, and at the Full Moon, a chance to look back."}</p></div>${experienceSection(k)}</div></section>
 <section class="blk"><div class="wrap"><div class="head"><p class="eyebrow">The full list</p><h2>Every command, in order.</h2><p class="lede">${set ? "One command a week, 48 in all, listed below in order. Every volume in this set carries the complete 48." : "One command a week, 48 in all, listed below in order. A 3-moon book carries the first 12 weeks, a 6-moon book the first 24, and the 12-moon book the complete set."}</p></div>
@@ -771,6 +816,36 @@ async function checkout() {
   catch (e) { m.className = "msg err"; m.textContent = e.message + " Nothing was charged. Try again, or write to us."; btn.disabled = false; btn.textContent = "Checkout"; }
 }
 
+/* ===== live moon + scroll motion ===== */
+const REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function tickLive() {
+  const t = Date.now();
+  $$("[data-count]").forEach(e => { e.textContent = countdown(+e.dataset.count - t); });
+  if (t % 60000 < 1000 || !tickLive.m) {                 // the moon itself only needs a refresh once a minute
+    const m = moonNow(t); tickLive.m = m;
+    $$("[data-phase-name]").forEach(e => { e.textContent = m.name; });
+    $$("[data-phase-lit]").forEach(e => { e.textContent = m.lit; });
+    $$("[data-phase-foot]").forEach(e => { e.textContent = `${m.name} · ${m.lit}% lit`; });
+  }
+}
+let scrollQueued = false;
+function onScroll() {
+  if (scrollQueued) return; scrollQueued = true;
+  requestAnimationFrame(() => {
+    scrollQueued = false;
+    const vh = window.innerHeight;
+    const hero = $(".hero");
+    if (hero) { const r = hero.getBoundingClientRect(); hero.style.setProperty("--s", Math.min(1, Math.max(0, -r.top / (r.height * .8))).toFixed(3)); }
+    $$("[data-scrub]").forEach(el => {                    // the eight moons turn as the bar passes through the screen
+      const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > vh) return;
+      const p = (vh - r.top) / (vh + r.height), off = Math.round(p * 360);
+      if (el.dataset.off === String(off)) return; el.dataset.off = off;
+      el.innerHTML = [0, 45, 90, 135, 180, 225, 270, 315].map(t => moonSvg(t + off, 20)).join("");
+    });
+    document.body.classList.toggle("scrolled", window.scrollY > 40);
+  });
+}
+
 /* ===== boot ===== */
 function boot() {
   const app = $("#app");
@@ -780,6 +855,8 @@ function boot() {
     const a = e.target.closest("a[data-l]");
     if (a && !(e.metaKey || e.ctrlKey || e.shiftKey || e.button)) { e.preventDefault(); go(a.getAttribute("data-l")); return; }
     if (e.target.closest("[data-skip]")) { e.preventDefault(); $("#main").focus(); return; }
+    const jump = e.target.closest('.hindex a[href^="#"]');
+    if (jump) { e.preventDefault(); const t = document.getElementById(jump.getAttribute("href").slice(1)); if (t) t.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" }); return; }
     if (e.target.closest("#cartBtn")) { openDrawer(); return; }
     if (e.target.closest("#drawerX") || e.target.id === "scrim") { closeDrawer(); return; }
     if (e.target.closest("#navX")) { closeNav(); return; }
@@ -813,6 +890,8 @@ function boot() {
     b.disabled = false;
   });
   window.addEventListener(MODE === "hash" ? "hashchange" : "popstate", route);
+  tickLive(); setInterval(tickLive, 1000);
+  if (!REDUCED) { window.addEventListener("scroll", onScroll, { passive: true }); window.addEventListener("resize", onScroll); }
   window.addEventListener("storage", e => { if (e.key === CART_KEY) { loadCart(); renderCart(); } });
   route();
 }
