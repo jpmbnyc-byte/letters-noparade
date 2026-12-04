@@ -674,3 +674,13 @@ dialog h3{margin-bottom:8px}
   .marquee{overflow-x:auto}
   .reveal,.spreadbox.reveal{opacity:1;transform:none;clip-path:none}
 }
+
+/* touch screens keep the last hover after a tap; only let real pointers trigger hover effects */
+@media (hover:none){
+  *:hover,*:hover *{transform:none!important}
+  .card:hover{background:transparent}
+  .card:hover .rn{letter-spacing:inherit}
+}
+
+/* shop cards: the covers are tight crops, so they fill the card like product photography */
+.ph img[src*="/cover_"]{padding:0;object-fit:cover;object-position:50% 50%}
