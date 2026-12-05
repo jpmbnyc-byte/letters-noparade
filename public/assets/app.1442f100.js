@@ -280,7 +280,7 @@ function bindLightbox() {
   $("#lbNext").addEventListener("click", () => lbGo(1));
   $("#lightbox").addEventListener("click", e => { if (e.target.id === "lightbox") closeLightbox(); });
   stage.addEventListener("pointerdown", e => {
-    stage.setPointerCapture(e.pointerId);
+    stage.setPointerCapture(e.pointerId); stage.classList.add("drag");
     lbPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     lbMoved = false;
     if (lbPts.size === 1) { lbMode = "pan"; lbStartX = e.clientX; lbStartY = e.clientY; lbStartTx = lbTx; lbStartTy = lbTy; }
@@ -303,6 +303,7 @@ function bindLightbox() {
   function lbEnd(e) {
     lbPts.delete(e.pointerId);
     if (lbPts.size === 0) {
+      stage.classList.remove("drag");
       if (lbMode === "pan" && lbScale <= 1) {
         if (lbTx > 70) lbGo(-1); else if (lbTx < -70) lbGo(1); else { lbTx = 0; lbApplyTransform(); }
       }
@@ -816,7 +817,11 @@ function bindPdp(k) {
   bindMakingRail();
   tzSel.value = guessZone(); $("#f-start").min = plusDays(0); $("#f-start").max = plusDays(365); $("#f-start").value = plusDays(14);
   $$(".gthumbs button").forEach((b, i) => b.addEventListener("click", () => {
-    const im = $("#gImg"); im.src = IMG[b.dataset.img]; im.alt = b.dataset.alt; im.className = b.dataset.sh === "2" ? "photo" : b.dataset.sh === "1" ? "shadowed" : ""; const gm = $("#gMain"); gm.dataset.i = i; if (b.dataset.img === "trio_covers") gm.dataset.bg = "light"; else delete gm.dataset.bg;
+    const im = $("#gImg"); const gm = $("#gMain"); gm.dataset.i = i;
+    const cls = b.dataset.sh === "2" ? "photo" : b.dataset.sh === "1" ? "shadowed" : "";
+    const swapIn = () => { im.src = IMG[b.dataset.img]; im.alt = b.dataset.alt; im.className = cls; requestAnimationFrame(() => im.classList.remove("swap")); };
+    if (im.classList.contains("swap") || im.getAttribute("src") === IMG[b.dataset.img]) { swapIn(); }
+    else { im.classList.add("swap"); setTimeout(swapIn, 260); } if (b.dataset.img === "trio_covers") gm.dataset.bg = "light"; else delete gm.dataset.bg;
     $$(".gthumbs button").forEach(x => x.removeAttribute("aria-current")); b.setAttribute("aria-current", "true");
   }));
   function update() {
