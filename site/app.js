@@ -247,7 +247,7 @@ function lbClampPan() {
 }
 function lbRender() {
   const im = $("#lbImg"), item = LB.list[LB.i]; if (!im || !item) return;
-  im.src = IMG[item[0]]; im.alt = item[1] || "";
+  im.src = item[3] || IMG[item[0]]; im.alt = item[1] || "";
   lbScale = 1; lbTx = 0; lbTy = 0; lbApplyTransform();
   $("#lbStage").classList.remove("zoomed");
   $$("#lbBar span").forEach((s, i) => s.classList.toggle("on", i === LB.i));
@@ -482,7 +482,7 @@ function dialSection(k, opts = {}) {
       <h3>${x.title}</h3><p class="body">${x.body}</p>${x.extra || ""}</div>`).join("")}</div>
     <div class="dnav"><button type="button" class="dprev" aria-label="Previous">&larr;</button><span class="dbar"><i></i></span><button type="button" class="dnext" aria-label="Next">&rarr;</button></div>
   </div>
-  <div class="dstage frame" id="dstage" role="tabpanel">${regs()}${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
+  <div class="dstage frame" id="dstage" role="tabpanel">${regs()}<span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span>${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
     <span class="cbar h dwhen">${S[0].phase} &middot; ${S[0].when}</span></div>
 </div></section>`;
 }
@@ -524,8 +524,14 @@ function bindDial() {
   ring.addEventListener("pointercancel", () => { dragging = false; });
   // swipe the book
   const stage = $(".dstage", root); let sx = null;
-  stage.addEventListener("pointerdown", e => { sx = e.clientX; });
-  stage.addEventListener("pointerup", e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) set(cur + (dx < 0 ? 1 : -1), true); });
+  let sy = null, moved = false;
+  stage.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; moved = false; });
+  stage.addEventListener("pointermove", e => { if (sx != null && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) moved = true; });
+  stage.addEventListener("pointerup", e => {
+    if (sx == null) return; const dx = e.clientX - sx; sx = null;
+    if (Math.abs(dx) > 40) { set(cur + (dx < 0 ? 1 : -1), true); return; }
+    if (!moved) { const im = $("img", stage.querySelector(".ds.on") || stage); if (im && im.getAttribute("src")) openLightbox([[null, im.alt, 0, im.currentSrc || im.src]], 0); }
+  });
   const tb = $("[data-tobuy]", root);
   if (tb) tb.addEventListener("click", () => { const f = $("#pdpForm"); if (f) f.scrollIntoView({ behavior: REDUCED ? "auto" : "smooth", block: "start" }); });
   // one deep prompt or seven daily lines
