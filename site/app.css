@@ -757,9 +757,9 @@ dialog h3{margin-bottom:8px}
   .cmddesk{display:none}
   .cmdphone{display:block}
   .cmoons{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
-  .cmoon{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}
-  .cmoon.more{display:none}
-  .cmoons.all .cmoon.more{display:grid}
+  .cmoon{grid-template-columns:64px 1fr;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}
+  .cmoon{display:none}
+  .cmoon.on{display:grid;animation:cfade .35s ease}
   .cmn{margin:0;font-family:var(--display);font-weight:200;font-stretch:62%;font-size:2.6rem;line-height:.85;color:var(--mute)}
   .cmn span{display:block;font-family:var(--mono);font-weight:400;font-stretch:normal;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}
   .cmoon ol{list-style:none;margin:0;padding:0}
@@ -769,5 +769,9 @@ dialog h3{margin-bottom:8px}
   .cph svg{width:15px;height:15px;flex:none}
   .cmoon b{grid-area:b;font-family:var(--display);font-weight:500;font-stretch:76%;text-transform:uppercase;font-size:1.15rem;line-height:1.05}
   .cmoon em{grid-area:em;font-style:normal;font-family:var(--mono);font-size:.8rem;color:var(--mute);white-space:nowrap}
-  .cmore{margin-top:20px;width:100%;justify-content:center}
+  .cpk{margin:0 0 10px;font-family:var(--mono);font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+  .cpick{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:18px}
+  .cpick button{min-height:44px;border:1px solid var(--line);background:none;color:var(--ink);font-family:var(--mono);font-size:.9rem;letter-spacing:.06em;cursor:pointer}
+  .cpick button[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 }
+@keyframes cfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}

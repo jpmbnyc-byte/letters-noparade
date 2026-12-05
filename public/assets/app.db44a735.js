@@ -411,8 +411,9 @@ function commandsList() {
   }
   const TH = [0, 90, 180, 270];
   const moons = [];
-  for (let m = 0; m < 12; m++) moons.push(`<li class="cmoon${m > 2 ? " more" : ""}"><p class="cmn"><span>Moon</span>${String(m + 1).padStart(2, "0")}</p><ol>${DATA.names.slice(m * 4, m * 4 + 4).map((n, j) => `<li><span class="cph">${moonSvg(TH[j], 9)}<small>${STATION[j]}</small></span><b>${esc(n[1])}</b><em>${esc(n[2])}</em></li>`).join("")}</ol></li>`);
-  const phone = `<div class="cmdphone"><ol class="cmoons" id="cmoons">${moons.join("")}</ol><button type="button" class="btn ghost cmore" aria-expanded="false" aria-controls="cmoons" data-cmore>Show all twelve moons</button></div>`;
+  for (let m = 0; m < 12; m++) moons.push(`<li class="cmoon${m ? "" : " on"}" role="tabpanel"><p class="cmn"><span>Moon</span>${String(m + 1).padStart(2, "0")}</p><ol>${DATA.names.slice(m * 4, m * 4 + 4).map((n, j) => `<li><span class="cph">${moonSvg(TH[j], 9)}<small>${STATION[j]}</small></span><b>${esc(n[1])}</b><em>${esc(n[2])}</em></li>`).join("")}</ol></li>`);
+  const picker = `<div class="cpick" role="tablist" aria-label="Choose a moon">${Array.from({ length: 12 }, (_, m) => `<button type="button" role="tab" data-cmoon="${m}" aria-selected="${m ? "false" : "true"}">${String(m + 1).padStart(2, "0")}</button>`).join("")}</div>`;
+  const phone = `<div class="cmdphone"><p class="cpk">Choose a moon</p>${picker}<ol class="cmoons">${moons.join("")}</ol></div>`;
   return phone + `<div class="tscroll cmddesk"><table class="tbl cmdtbl"><thead><tr><th>Moon</th>${STATION.map(s => `<th>${s}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 const accItem = (t, body, open) => `<details${open ? " open" : ""}><summary>${t}</summary><div class="in">${body}</div></details>`;
@@ -574,14 +575,31 @@ function bindDial() {
   const ring = $(".dring", root); let dragging = false;
   const angleAt = e => { const r = ring.getBoundingClientRect(); return (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI + 360) % 360; };
   const nearest = a => stops.reduce((b, x, j) => { const d = Math.min(Math.abs(x.theta - a), 360 - Math.abs(x.theta - a)); return d < b[0] ? [d, j] : b; }, [999, 0])[1];
-  ring.addEventListener("pointerdown", e => { if (e.target.closest(".dnode")) return; dragging = true; ring.setPointerCapture(e.pointerId); const j = nearest(angleAt(e)); if (j !== cur) set(j, true); else stopAuto(); });
-  ring.addEventListener("pointermove", e => { if (!dragging) return; const j = nearest(angleAt(e)); if (j !== cur) set(j, true); });
-  ring.addEventListener("pointerup", () => { dragging = false; });
-  ring.addEventListener("pointercancel", () => { dragging = false; });
+  // a mouse takes the ring at once; a finger only once it is clearly a tap or a sideways drag, so scrolling past leaves the dial turning
+  let tx = null, ty = null;
+  ring.addEventListener("pointerdown", e => {
+    if (e.target.closest(".dnode") || getComputedStyle(ring).touchAction !== "none") return;
+    if (e.pointerType === "mouse") { dragging = true; ring.setPointerCapture(e.pointerId); const j = nearest(angleAt(e)); if (j !== cur) set(j, true); else stopAuto(); return; }
+    tx = e.clientX; ty = e.clientY;
+  });
+  ring.addEventListener("pointermove", e => {
+    if (tx != null && !dragging) {
+      const dx = Math.abs(e.clientX - tx), dy = Math.abs(e.clientY - ty);
+      if (dy > 8 && dy > dx) { tx = null; return; }
+      if (dx > 10 && dx > dy) { dragging = true; try { ring.setPointerCapture(e.pointerId); } catch (_) {} }
+    }
+    if (!dragging) return; const j = nearest(angleAt(e)); if (j !== cur) set(j, true);
+  });
+  ring.addEventListener("pointerup", e => {
+    if (tx != null && !dragging && !e.target.closest(".dnode")) { const j = nearest(angleAt(e)); set(j, true); }
+    dragging = false; tx = null;
+  });
+  ring.addEventListener("pointercancel", () => { dragging = false; tx = null; });
   // swipe the book
   const stage = $(".dstage", root); let sx = null;
   let sy = null, moved = false;
   stage.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; moved = false; });
+  stage.addEventListener("pointercancel", () => { sx = null; });
   stage.addEventListener("pointermove", e => { if (sx != null && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) moved = true; });
   stage.addEventListener("pointerup", e => {
     if (sx == null) return; const dx = e.clientX - sx; sx = null;
@@ -1074,8 +1092,8 @@ function boot() {
     if (e.target.closest("#chev")) { const it = e.target.closest(".navitem"); const o = it.classList.toggle("open"); $("#chev").setAttribute("aria-expanded", o); return; }
     if (e.target.closest("#checkoutBtn")) { checkout(); return; }
     if (e.target.closest("#lbRead")) { const lb = $("#lightbox"), on = lb.classList.toggle("reading"), b = $("#lbRead"); b.textContent = on ? "View the page" : "Read the page"; b.setAttribute("aria-pressed", on ? "true" : "false"); if (on) { $("#lbText").scrollTop = 0; $("#lbText").focus({ preventScroll: true }); } return; }
-    const cm = e.target.closest("[data-cmore]");
-    if (cm) { const list = $("#cmoons"), open = list.classList.toggle("all"); cm.setAttribute("aria-expanded", open ? "true" : "false"); cm.textContent = open ? "Show fewer" : "Show all twelve moons"; if (!open) list.scrollIntoView({ block: "start", behavior: REDUCED ? "auto" : "smooth" }); return; }
+    const cm = e.target.closest("[data-cmoon]");
+    if (cm) { const box = cm.closest(".cmdphone"), m = +cm.dataset.cmoon; $$("[data-cmoon]", box).forEach(b => b.setAttribute("aria-selected", b === cm ? "true" : "false")); $$(".cmoon", box).forEach((c, j) => c.classList.toggle("on", j === m)); return; }
     const rd = e.target.closest("[data-read]");
     if (rd) {
       e.stopPropagation();
