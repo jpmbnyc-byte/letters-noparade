@@ -531,21 +531,23 @@ function dialStops(k, pdp) {
 function dialSection(k, opts = {}) {
   const S = dialStops(k, !!opts.pdp);
   const pos = a => `left:${(50 + 44 * Math.sin(a * Math.PI / 180)).toFixed(2)}%;top:${(50 - 44 * Math.cos(a * Math.PI / 180)).toFixed(2)}%`;
-  return `<section class="blk dial" id="how" data-dial="${k}"><div class="wrap dgrid">
-  <div class="dside">
-    <div class="head"><p class="eyebrow">${opts.eyebrow || "How it works"}</p><h2>Turn the moon. <em>The book turns with it.</em></h2></div>
-    <div class="dring" role="tablist" aria-label="One lunar month, six moments in the book">
-      <svg class="dtrack" viewBox="0 0 400 400" aria-hidden="true"><circle cx="200" cy="200" r="176" class="t"/><circle cx="200" cy="200" r="176" class="p" pathLength="360"/></svg>
-      <div class="dcenter" aria-hidden="true">${moonSvg(0, 60)}</div>
-      ${S.map((x, i) => `<button type="button" role="tab" class="dnode${i ? "" : " on"}" style="${pos(x.theta)}" data-i="${i}" aria-selected="${i ? "false" : "true"}" aria-controls="dstage" aria-label="${x.phase}"><span class="dn">${moonSvg(x.theta, 10)}</span><span class="dl">${x.phase}</span></button>`).join("")}
+  return `<section class="blk dial" id="how" data-dial="${k}"><div class="wrap">
+  <div class="head"><p class="eyebrow">${opts.eyebrow || "How it works"}</p><h2>Turn the moon. <em>The book turns with it.</em></h2></div>
+  <div class="dgrid">
+  <div class="dplayer">
+    <div class="dstage frame" id="dstage" role="tabpanel">${regs()}<span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span>${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
     </div>
-    <div class="dcopy" aria-live="polite">${S.map((x, i) => `<div class="dc" data-i="${i}"${i ? " hidden" : ""}>
-      <p class="dmeta"><span class="dcount">${pad(i + 1)} / ${pad(S.length)}</span><span class="chip">${x.phase} &middot; ${x.when}</span></p>
-      <h3>${x.title}</h3><p class="body">${x.body}</p>${x.extra || ""}</div>`).join("")}</div>
-    <div class="dnav"><button type="button" class="dprev" aria-label="Previous">&larr;</button><span class="dbar"><i></i></span><button type="button" class="dnext" aria-label="Next">&rarr;</button></div>
+    <div class="dctl">
+      <button type="button" class="dprev" aria-label="Previous">&lsaquo;</button>
+      <div class="dring" role="tablist" aria-label="One lunar month, six moments in the book">${S.map((x, i) => `<button type="button" role="tab" class="dnode${i ? "" : " on"}" data-i="${i}" aria-selected="${i ? "false" : "true"}" aria-controls="dstage" aria-label="${x.phase}"><span class="dn">${moonSvg(x.theta, 10)}</span></button>`).join("")}</div>
+      <button type="button" class="dnext" aria-label="Next">&rsaquo;</button>
+    </div>
+    <span class="dbar" aria-hidden="true"><i></i></span>
+    <p class="dsub"><span class="dcount">01 / ${pad(S.length)}</span><span class="dwhen">${S[0].phase} &middot; ${S[0].when}</span><button type="button" class="dread" data-read="dial" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Read this page</button></p>
   </div>
-  <div class="dstage frame" id="dstage" role="tabpanel">${regs()}<button type="button" class="readbtn" data-read="dial" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Read this page</button><span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span>${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
-    <span class="cbar h dwhen">${S[0].phase} &middot; ${S[0].when}</span></div>
+  <div class="dcopy" aria-live="polite">${S.map((x, i) => `<div class="dc" data-i="${i}"${i ? " hidden" : ""}>
+      <h3>${x.title}</h3><p class="body">${x.body}</p>${x.extra || ""}</div>`).join("")}</div>
+  </div>
 </div></section>`;
 }
 let dialTimer = null;
@@ -553,7 +555,7 @@ function bindDial() {
   clearInterval(dialTimer); dialTimer = null;
   const root = $(".dial"); if (!root) return;
   const nodes = $$(".dnode", root), copies = $$(".dc", root), stages = $$(".ds", root), stops = dialStops(root.dataset.dial);
-  const arc = $(".dtrack .p", root), center = $(".dcenter", root), whenBar = $(".dwhen", root), bar = $(".dbar i", root);
+  const whenBar = $(".dwhen", root), countEl = $(".dcount", root), bar = $(".dbar i", root);
   let cur = 0, auto = !REDUCED, start = Date.now();
   const STEP = 6500;
   function set(i, user) {
@@ -564,9 +566,7 @@ function bindDial() {
     stages.forEach((st, j) => st.classList.toggle("on", j === i));
     const rb = $("[data-read]", root), si = stages[i] && $("img", stages[i]); if (rb) rb.hidden = !(si && spreadOf([null, "", 0, si.getAttribute("src")]));
     const lazy = $("img", stages[i]); if (lazy) lazy.loading = "eager";
-    arc.style.strokeDashoffset = 360 - (x.theta || 0.01);
-    center.innerHTML = moonSvg(x.theta, 60);
-    whenBar.innerHTML = `${x.phase} &middot; ${x.when}`;
+    whenBar.innerHTML = `${x.phase} &middot; ${x.when}`; countEl.textContent = `${pad(i + 1)} / ${pad(stops.length)}`; bar.style.transform = "scaleX(0)";
     start = Date.now();
   }
   function stopAuto() { if (!auto) return; auto = false; root.classList.add("manual"); }
@@ -577,30 +577,6 @@ function bindDial() {
     if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); set(cur + 1, true); nodes[cur].focus(); }
     if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); set(cur - 1, true); nodes[cur].focus(); }
   });
-  // drag around the ring: the nearest moment to the pointer's angle
-  const ring = $(".dring", root); let dragging = false;
-  const angleAt = e => { const r = ring.getBoundingClientRect(); return (Math.atan2(e.clientX - (r.left + r.width / 2), -(e.clientY - (r.top + r.height / 2))) * 180 / Math.PI + 360) % 360; };
-  const nearest = a => stops.reduce((b, x, j) => { const d = Math.min(Math.abs(x.theta - a), 360 - Math.abs(x.theta - a)); return d < b[0] ? [d, j] : b; }, [999, 0])[1];
-  // a mouse takes the ring at once; a finger only once it is clearly a tap or a sideways drag, so scrolling past leaves the dial turning
-  let tx = null, ty = null;
-  ring.addEventListener("pointerdown", e => {
-    if (e.target.closest(".dnode") || getComputedStyle(ring).touchAction !== "none") return;
-    if (e.pointerType === "mouse") { dragging = true; ring.setPointerCapture(e.pointerId); const j = nearest(angleAt(e)); if (j !== cur) set(j, true); else stopAuto(); return; }
-    tx = e.clientX; ty = e.clientY;
-  });
-  ring.addEventListener("pointermove", e => {
-    if (tx != null && !dragging) {
-      const dx = Math.abs(e.clientX - tx), dy = Math.abs(e.clientY - ty);
-      if (dy > 8 && dy > dx) { tx = null; return; }
-      if (dx > 10 && dx > dy) { dragging = true; try { ring.setPointerCapture(e.pointerId); } catch (_) {} }
-    }
-    if (!dragging) return; const j = nearest(angleAt(e)); if (j !== cur) set(j, true);
-  });
-  ring.addEventListener("pointerup", e => {
-    if (tx != null && !dragging && !e.target.closest(".dnode")) { const j = nearest(angleAt(e)); set(j, true); }
-    dragging = false; tx = null;
-  });
-  ring.addEventListener("pointercancel", () => { dragging = false; tx = null; });
   // swipe the book
   const stage = $(".dstage", root); let sx = null;
   let sy = null, moved = false;
@@ -1121,7 +1097,7 @@ function boot() {
     if (rd) {
       e.stopPropagation();
       if (rd.dataset.read === "gal") { openLightbox(GAL, +$("#gMain").dataset.i || 0, true); return; }
-      if (rd.dataset.read === "dial") { const st = rd.closest(".dstage"), im = $(".ds.on img", st); if (im) openLightbox([[null, im.alt, 0, im.currentSrc || im.src]], 0, true); return; }
+      if (rd.dataset.read === "dial") { const st = rd.closest(".dial"), im = $(".ds.on img", st); if (im) openLightbox([[null, im.alt, 0, im.currentSrc || im.src]], 0, true); return; }
       openLightbox([[rd.dataset.img, rd.dataset.alt, 0]], 0, true); return;
     }
     if (e.target.closest("#gMain") && !e.target.closest(".garr")) { const gm = e.target.closest("#gMain"); if (gm.dataset.dragged) { delete gm.dataset.dragged; return; } openLightbox(GAL, +gm.dataset.i || 0); return; }
