@@ -499,7 +499,7 @@ function dialStops(k, pdp) {
   const v = k === "set" ? "god" : k, now = Date.now(), tz = guessZone();
   const LN = lunations(now, 1)[0], M = midpoints(now, 1)[0];
   const when = t => `${fmt(t, tz)} &middot; ${clock(t, tz)}`;
-  const moon1 = DATA.names.slice(0, 4).map((n, i) => `<li><span class="dm">${moonSvg(i * 90, 9)}</span><span class="chip">${fmt(LN[i], tz)}</span><b>${esc(n[1])}</b><small>${STATION[i]} &middot; ${esc(n[2])}</small></li>`).join("");
+  const moon1 = DATA.names.slice(0, 4).map((n, i) => `<li><span class="dm">${moonSvg(i * 90, 9)}</span><b>${esc(n[1])}</b><small><time>${fmt(LN[i], tz)}</time> &middot; ${STATION[i]} &middot; ${esc(n[2])}</small></li>`).join("");
   return [
     { theta: 0, phase: "New Moon", when: when(LN[0]), title: "One command <em>opens the week.</em>",
       body: "Each station sets one command of Jesus, in the King James words, beside a single prompt. The facing page is ruled and left for you.",
