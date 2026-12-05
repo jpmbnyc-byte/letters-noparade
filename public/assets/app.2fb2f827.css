@@ -750,3 +750,24 @@ dialog h3{margin-bottom:8px}
 .rp-ih{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px}
 .rp-ih > svg{width:20px;height:20px;flex:none}
 .rp-ih small{flex-basis:100%;padding-left:30px}
+
+/* forty-eight commands: a table on wide screens, stacked moons on phones */
+.cmdphone{display:none}
+@media (max-width:760px){
+  .cmddesk{display:none}
+  .cmdphone{display:block}
+  .cmoons{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
+  .cmoon{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}
+  .cmoon.more{display:none}
+  .cmoons.all .cmoon.more{display:grid}
+  .cmn{margin:0;font-family:var(--display);font-weight:200;font-stretch:62%;font-size:2.6rem;line-height:.85;color:var(--mute)}
+  .cmn span{display:block;font-family:var(--mono);font-weight:400;font-stretch:normal;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px}
+  .cmoon ol{list-style:none;margin:0;padding:0}
+  .cmoon ol li{display:grid;grid-template-columns:1fr auto;grid-template-areas:"ph ph" "b em";align-items:baseline;gap:2px 10px;padding:9px 0;border-top:1px solid var(--line)}
+  .cmoon ol li:first-child{border-top:0;padding-top:0}
+  .cph{grid-area:ph;display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+  .cph svg{width:15px;height:15px;flex:none}
+  .cmoon b{grid-area:b;font-family:var(--display);font-weight:500;font-stretch:76%;text-transform:uppercase;font-size:1.15rem;line-height:1.05}
+  .cmoon em{grid-area:em;font-style:normal;font-family:var(--mono);font-size:.8rem;color:var(--mute);white-space:nowrap}
+  .cmore{margin-top:20px;width:100%;justify-content:center}
+}

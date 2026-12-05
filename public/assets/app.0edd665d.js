@@ -409,7 +409,11 @@ function commandsList() {
     const four = DATA.names.slice(m * 4, m * 4 + 4);
     rows.push(`<tr><td>${m + 1}</td>${four.map(n => `<td><b>${esc(n[1])}</b><small>${esc(n[2])}</small></td>`).join("")}</tr>`);
   }
-  return `<div class="tscroll"><table class="tbl cmdtbl"><thead><tr><th>Moon</th>${STATION.map(s => `<th>${s}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  const TH = [0, 90, 180, 270];
+  const moons = [];
+  for (let m = 0; m < 12; m++) moons.push(`<li class="cmoon${m > 2 ? " more" : ""}"><p class="cmn"><span>Moon</span>${String(m + 1).padStart(2, "0")}</p><ol>${DATA.names.slice(m * 4, m * 4 + 4).map((n, j) => `<li><span class="cph">${moonSvg(TH[j], 9)}<small>${STATION[j]}</small></span><b>${esc(n[1])}</b><em>${esc(n[2])}</em></li>`).join("")}</ol></li>`);
+  const phone = `<div class="cmdphone"><ol class="cmoons" id="cmoons">${moons.join("")}</ol><button type="button" class="btn ghost cmore" aria-expanded="false" aria-controls="cmoons" data-cmore>Show all twelve moons</button></div>`;
+  return phone + `<div class="tscroll cmddesk"><table class="tbl cmdtbl"><thead><tr><th>Moon</th>${STATION.map(s => `<th>${s}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
 }
 const accItem = (t, body, open) => `<details${open ? " open" : ""}><summary>${t}</summary><div class="in">${body}</div></details>`;
 function faqHtml(groups) {
@@ -1070,6 +1074,8 @@ function boot() {
     if (e.target.closest("#chev")) { const it = e.target.closest(".navitem"); const o = it.classList.toggle("open"); $("#chev").setAttribute("aria-expanded", o); return; }
     if (e.target.closest("#checkoutBtn")) { checkout(); return; }
     if (e.target.closest("#lbRead")) { const lb = $("#lightbox"), on = lb.classList.toggle("reading"), b = $("#lbRead"); b.textContent = on ? "View the page" : "Read the page"; b.setAttribute("aria-pressed", on ? "true" : "false"); if (on) { $("#lbText").scrollTop = 0; $("#lbText").focus({ preventScroll: true }); } return; }
+    const cm = e.target.closest("[data-cmore]");
+    if (cm) { const list = $("#cmoons"), open = list.classList.toggle("all"); cm.setAttribute("aria-expanded", open ? "true" : "false"); cm.textContent = open ? "Show fewer" : "Show all twelve moons"; if (!open) list.scrollIntoView({ block: "start", behavior: REDUCED ? "auto" : "smooth" }); return; }
     const rd = e.target.closest("[data-read]");
     if (rd) {
       e.stopPropagation();
