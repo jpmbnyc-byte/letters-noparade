@@ -221,17 +221,63 @@ function chrome() {
   <div class="lbstage" id="lbStage"><img id="lbImg" alt=""></div>
   <button type="button" class="lbnav prev" id="lbPrev" aria-label="Previous image">&lsaquo;</button>
   <button type="button" class="lbnav next" id="lbNext" aria-label="Next image">&rsaquo;</button>
-  <p class="lbcount" id="lbCount"></p>
+  <div class="lbtext" id="lbText" tabindex="-1"></div>
+  <div class="lbfoot"><p class="lbcount" id="lbCount"></p><button type="button" class="lbread" id="lbRead" aria-pressed="false" hidden>Read the page</button></div>
 </div>`;
 }
-function openNav() { $("#nav").classList.add("on"); $("#burger").setAttribute("aria-expanded", "true"); document.body.classList.add("locked"); }
-function closeNav() { const n = $("#nav"); if (!n) return; n.classList.remove("on"); $("#burger").setAttribute("aria-expanded", "false"); if (!$("#drawer").classList.contains("on")) document.body.classList.remove("locked"); }
+function openNav() { $("#nav").classList.add("on"); $("#burger").setAttribute("aria-expanded", "true"); lockScroll("nav"); }
+function closeNav() { const n = $("#nav"); if (!n) return; n.classList.remove("on"); $("#burger").setAttribute("aria-expanded", "false"); unlockScroll("nav"); }
 let lastFocus = null;
-function openDrawer() { lastFocus = document.activeElement; const d = $("#drawer"); d.removeAttribute("inert"); d.classList.add("on"); $("#scrim").classList.add("on"); document.body.classList.add("locked"); setTimeout(() => $("#drawerX").focus(), 30); }
-function closeDrawer() { const d = $("#drawer"); if (!d || !d.classList.contains("on")) return; d.classList.remove("on"); d.setAttribute("inert", ""); $("#scrim").classList.remove("on"); document.body.classList.remove("locked"); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
+function openDrawer() { lastFocus = document.activeElement; const d = $("#drawer"); d.removeAttribute("inert"); d.classList.add("on"); $("#scrim").classList.add("on"); lockScroll("drawer"); setTimeout(() => $("#drawerX").focus(), 30); }
+function closeDrawer() { const d = $("#drawer"); if (!d || !d.classList.contains("on")) return; d.classList.remove("on"); d.setAttribute("inert", ""); $("#scrim").classList.remove("on"); unlockScroll("drawer"); if (lastFocus && lastFocus.focus) lastFocus.focus(); }
 function toast(t) { const e = document.createElement("div"); e.className = "toast"; e.setAttribute("role", "status"); e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2600); }
 
 /* ===== lightbox: swipe between images, pinch or double-tap to zoom ===== */
+// iOS Safari ignores overflow:hidden on body, so pin the page in place while a layer is open
+let lockY = 0; const LOCKS = new Set();
+function lockScroll(who) {
+  // the menu keeps its own button in the sticky header, so it only stops the page scrolling; layers that cover the screen pin it
+  if (who === "nav") { document.body.classList.add("locked"); return; }
+  const was = LOCKS.size; LOCKS.add(who || "x"); if (was) return;
+  lockY = window.scrollY; const b = document.body;
+  b.classList.add("locked"); b.style.position = "fixed"; b.style.top = -lockY + "px"; b.style.left = "0"; b.style.right = "0";
+}
+function unlockScroll(who) {
+  if (who === "nav") { if (!LOCKS.size) document.body.classList.remove("locked"); return; }
+  if (!LOCKS.delete(who || "x") || LOCKS.size) return;
+  const b = document.body; b.classList.remove("locked"); b.style.position = b.style.top = b.style.left = b.style.right = "";
+  const h = document.documentElement, sb = h.style.scrollBehavior; h.style.scrollBehavior = "auto"; window.scrollTo(0, lockY); h.style.scrollBehavior = sb;
+}
+
+// the words on each spread, set as text, so a page can be read on a phone
+const VERSE = { repent: ["Repent", "Command 01 of 48", "From that time Jesus began to preach, and to say, Repent: for the kingdom of heaven is at hand.", "Matthew 4:17 (KJV)"],
+  rejoice: ["Rejoice", "Command 03 of 48", "Rejoice, and be exceeding glad: for great is your reward in heaven: for so persecuted they the prophets which were before you.", "Matthew 5:12 (KJV)"] };
+const FULL = {
+  god: ["List three things that happened this week that you did not thank Him for at the time. Write each as a short letter of thanks, dated the day it happened. Notice which one your body remembers first.",
+    ["What was hidden at the New Moon that I can see now?", "Where did I pray and feel heard? Where did I pray and feel nothing?", "What do I carry into the waning half?"]],
+  future: ["Write a letter of gladness to the you who will need it on a hard day. Fill it with what is good right now, in detail: the room, the people, the small mercies. Seal it, and tell them where to find it.",
+    ["What did I want at the New Moon that I see differently now?", "What would I tell the person I was two weeks ago?", "What do I want the person I will be at the next New Moon to remember?"]],
+  body: ["Find the place in your body where gladness lives: the chest, the face, the hands. Do one thing today that brings it up, even something small, and write exactly how it felt physically before you write a word about why.",
+    ["What did my body tell me this moon before I told anyone else?", "Where did I feel held, and where did I feel braced?", "What does my body ask of the waning half?"]] };
+const REVIEW = {
+  god: [p => `What has changed since the ${p}, in you or around you? Write what has shifted, even if it is small.`, () => "Where has God felt near since then, and where has He seemed far?"],
+  future: [p => `What has changed since the ${p}, and what has stayed exactly the same?`, p => `What would you tell the person who wrote at the ${p}?`],
+  body: [p => `What has changed in your body since the ${p}? Sleep, appetite, breath, energy.`, () => "What did your body ask for, and what did you skip?"] };
+const DAYS7 = ["Sat 10", "Sun 11", "Mon 12", "Tue 13", "Wed 14", "Thu 15", "Fri 16"];
+function spreadOf(item) {
+  const src = (item && (item[3] || IMG[item[0]])) || "", m = src.match(/spread_(deep|daily|full|review)_(god|future|body)\./);
+  return m ? { kind: m[1], v: m[2] } : null;
+}
+function spreadText(s) {
+  const V = DATA.vol[s.v], vh = x => `<p class="rp-k">${x[1]}</p><h3>${x[0]}</h3><blockquote>“${x[2]}”<cite>${x[3]}</cite></blockquote>`;
+  const head = (l, r) => `<p class="rp-run"><span>${l}</span><span>${r}</span></p>`;
+  if (s.kind === "deep") return head("Moon I · Station 1 of 4", "Sat 10 Oct · New Moon") + vh(VERSE.repent) + `<p class="rp-body">${esc(V.deep)}</p><p class="rp-note">Facing page: ruled lines for your letter.</p>`;
+  if (s.kind === "daily") return head("Moon I · Station 1 of 4", "Sat 10 Oct · New Moon") + vh(VERSE.repent) + `<ol class="rp-days">${V.daily.map((d, i) => `<li><b>${DAYS7[i]}</b><span>${esc(d)}</span></li>`).join("")}</ol><p class="rp-note">Facing page: ruled lines for the week.</p>`;
+  if (s.kind === "full") { const f = FULL[s.v]; return head("Moon I · Station 3 of 4", "Mon 26 Oct · Full Moon") + vh(VERSE.rejoice) + `<p class="rp-body">${f[0]}</p><h4>Full Moon reflection</h4><ol class="rp-qs">${f[1].map(q => `<li>${q}</li>`).join("")}</ol>`; }
+  const R = REVIEW[s.v], ph = [["Waxing crescent", "New Moon", "Wed 14 Oct"], ["Waxing gibbous", "First Quarter", "Thu 22 Oct"], ["Waning gibbous", "Full Moon", "Thu 29 Oct"], ["Waning crescent", "Last Quarter", "Thu 5 Nov"]];
+  return head("Moon I · What changed", "") + ph.map(x => `<section class="rp-ph"><h4>${x[0]} <small>Since the ${x[1]} · ${x[2]}</small></h4><p>${R[0](x[1])}</p><p>${R[1](x[1])}</p></section>`).join("");
+}
+
 let GAL = [];
 let LB = { list: [], i: 0 };
 let lastFocusLB = null;
@@ -252,6 +298,9 @@ function lbRender() {
   $("#lbStage").classList.remove("zoomed");
   $$("#lbBar span").forEach((s, i) => s.classList.toggle("on", i === LB.i));
   $("#lbCount").textContent = `${LB.i + 1} / ${LB.list.length}`;
+  const sp = spreadOf(item), lb = $("#lightbox");
+  $("#lbRead").hidden = !sp; lb.classList.remove("reading"); $("#lbRead").textContent = "Read the page"; $("#lbRead").setAttribute("aria-pressed", "false");
+  $("#lbText").innerHTML = sp ? `<article class="rp ${sp.v}">${spreadText(sp)}</article>` : ""; $("#lbText").scrollTop = 0;
   const multi = LB.list.length > 1;
   $("#lbPrev").hidden = !multi; $("#lbNext").hidden = !multi; $("#lbBar").hidden = !multi;
 }
@@ -263,12 +312,12 @@ function openLightbox(list, i) {
   $("#lbBar", lb).innerHTML = list.map(() => "<span></span>").join("");
   lbRender();
   lb.hidden = false; requestAnimationFrame(() => lb.classList.add("on"));
-  document.body.classList.add("locked");
+  lockScroll("lb");
   lastFocusLB = document.activeElement; setTimeout(() => $("#lbClose").focus(), 30);
 }
 function closeLightbox() {
   const lb = $("#lightbox"); if (!lb || lb.hidden) return;
-  lb.classList.remove("on"); document.body.classList.remove("locked");
+  lb.classList.remove("on"); unlockScroll("lb");
   setTimeout(() => { lb.hidden = true; }, 220);
   if (lastFocusLB && lastFocusLB.focus) lastFocusLB.focus();
 }
@@ -1015,6 +1064,7 @@ function boot() {
     if (e.target.closest("#burger")) { $("#nav").classList.contains("on") ? closeNav() : openNav(); return; }
     if (e.target.closest("#chev")) { const it = e.target.closest(".navitem"); const o = it.classList.toggle("open"); $("#chev").setAttribute("aria-expanded", o); return; }
     if (e.target.closest("#checkoutBtn")) { checkout(); return; }
+    if (e.target.closest("#lbRead")) { const lb = $("#lightbox"), on = lb.classList.toggle("reading"), b = $("#lbRead"); b.textContent = on ? "View the page" : "Read the page"; b.setAttribute("aria-pressed", on ? "true" : "false"); if (on) { $("#lbText").scrollTop = 0; $("#lbText").focus({ preventScroll: true }); } return; }
     if (e.target.closest("#gMain") && !e.target.closest(".garr")) { const gm = e.target.closest("#gMain"); if (gm.dataset.dragged) { delete gm.dataset.dragged; return; } openLightbox(GAL, +gm.dataset.i || 0); return; }
     const xz = e.target.closest(".xzoom");
     if (xz) { openLightbox([[xz.dataset.img, xz.dataset.alt, 0]], 0); return; }
