@@ -305,12 +305,13 @@ function lbRender() {
   $("#lbPrev").hidden = !multi; $("#lbNext").hidden = !multi; $("#lbBar").hidden = !multi;
 }
 function lbGo(d) { LB.i = (LB.i + d + LB.list.length) % LB.list.length; lbRender(); }
-function openLightbox(list, i) {
+function openLightbox(list, i, read) {
   if (!list || !list.length) return;
   LB = { list, i: i || 0 };
   const lb = $("#lightbox");
   $("#lbBar", lb).innerHTML = list.map(() => "<span></span>").join("");
   lbRender();
+  if (read && !$("#lbRead").hidden) { lb.classList.add("reading"); $("#lbRead").textContent = "View the page"; $("#lbRead").setAttribute("aria-pressed", "true"); }
   lb.hidden = false; requestAnimationFrame(() => lb.classList.add("on"));
   lockScroll("lb");
   lastFocusLB = document.activeElement; setTimeout(() => $("#lbClose").focus(), 30);
@@ -425,7 +426,7 @@ const XP = {
 };
 function xpanel(i, o) {
   return `<div class="xpanel reveal${i % 2 ? " flip" : ""}"><div class="xtext"><p class="eyebrow">${o.eyebrow}</p><h3>${o.h2}</h3><p class="body">${o.body}</p>${o.extra || ""}</div>
-    <div class="xmedia"><button type="button" class="xzoom" data-img="${o.imgKey}" data-alt="${esc(o.alt)}" aria-label="View this page larger">${img(o.imgKey, o.alt, ' loading="lazy"')}</button><p class="figcap"><span class="chip">${o.cap.split(" · ")[0]}</span> ${o.cap.split(" · ").slice(1).join(" · ")}</p></div></div>`;
+    <div class="xmedia"><button type="button" class="xzoom" data-img="${o.imgKey}" data-alt="${esc(o.alt)}" aria-label="View this page larger">${img(o.imgKey, o.alt, ' loading="lazy"')}</button><p class="figcap"><span class="chip">${o.cap.split(" · ")[0]}</span> ${o.cap.split(" · ").slice(1).join(" · ")}</p>${/^spread_/.test(o.imgKey) ? `<button type="button" class="readlink" data-read="x" data-img="${o.imgKey}" data-alt="${esc(o.alt)}">Read this page →</button>` : ""}</div></div>`;
 }
 function experienceSection(k) {
   const p = PROD[k];
@@ -531,7 +532,7 @@ function dialSection(k, opts = {}) {
       <h3>${x.title}</h3><p class="body">${x.body}</p>${x.extra || ""}</div>`).join("")}</div>
     <div class="dnav"><button type="button" class="dprev" aria-label="Previous">&larr;</button><span class="dbar"><i></i></span><button type="button" class="dnext" aria-label="Next">&rarr;</button></div>
   </div>
-  <div class="dstage frame" id="dstage" role="tabpanel">${regs()}<span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span>${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
+  <div class="dstage frame" id="dstage" role="tabpanel">${regs()}<button type="button" class="readbtn" data-read="dial" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Read this page</button><span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span>${S.map((x, i) => `<figure class="ds${i ? "" : " on"}${x.contain ? " contain" : ""}" data-i="${i}">${x.panel || img(x.img, x.alt, (i ? ' loading="lazy"' : "") + (i === 0 ? ' data-deep="' + IMG[x.img] + '" data-daily="' + IMG[x.img.replace("deep", "daily")] + '"' : ""))}</figure>`).join("")}
     <span class="cbar h dwhen">${S[0].phase} &middot; ${S[0].when}</span></div>
 </div></section>`;
 }
@@ -549,6 +550,7 @@ function bindDial() {
     nodes.forEach((n, j) => { n.classList.toggle("on", j === i); n.classList.toggle("past", j < i); n.setAttribute("aria-selected", j === i ? "true" : "false"); });
     copies.forEach((c, j) => { c.hidden = j !== i; });
     stages.forEach((st, j) => st.classList.toggle("on", j === i));
+    const rb = $("[data-read]", root), si = stages[i] && $("img", stages[i]); if (rb) rb.hidden = !(si && spreadOf([null, "", 0, si.getAttribute("src")]));
     const lazy = $("img", stages[i]); if (lazy) lazy.loading = "eager";
     arc.style.strokeDashoffset = 360 - (x.theta || 0.01);
     center.innerHTML = moonSvg(x.theta, 60);
@@ -578,6 +580,7 @@ function bindDial() {
   stage.addEventListener("pointermove", e => { if (sx != null && (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8)) moved = true; });
   stage.addEventListener("pointerup", e => {
     if (sx == null) return; const dx = e.clientX - sx; sx = null;
+    if (e.target.closest("[data-read]")) return;
     if (Math.abs(dx) > 40) { set(cur + (dx < 0 ? 1 : -1), true); return; }
     if (!moved) { const im = $("img", stage.querySelector(".ds.on") || stage); if (im && im.getAttribute("src")) openLightbox([[null, im.alt, 0, im.currentSrc || im.src]], 0); }
   });
@@ -816,7 +819,7 @@ function pdpPage(k) {
     ["Type", "Cormorant Garamond and IBM Plex Mono"], ["Scripture", "King James Version"], ["Language", "English"], ["Printing", "On demand, per order, by a print partner"]];
   return `${crumbs([["Home", "/"], ["Shop", "/shop/"], [p.title]])}
 <div class="wrap"><div class="pdp">
-  <div class="gallery"><div class="gmain frame gstack" id="gMain" data-i="0"${first[0] === "trio_covers" ? ' data-bg="light"' : ""} aria-roledescription="carousel" aria-label="Product images">${G.map((g, i) => `<figure class="gcard" data-i="${i}" data-p="${i ? "next" : "cur"}" style="z-index:${i + 1}" aria-hidden="${i ? "true" : "false"}">${img(g[0], g[1], ` class="${g[2] === 2 ? "photo" : g[2] ? "shadowed" : ""}"${i ? ' loading="lazy"' : ""}`)}</figure>`).join("")}${regs()}<span class="gcount" aria-live="polite"><b id="gNum">01</b> / ${String(G.length).padStart(2, "0")}</span><button type="button" class="garr prev" id="gPrev" aria-label="Previous image" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="garr next" id="gNext" aria-label="Next image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 5l7 7-7 7"/></svg></button><span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span></div>
+  <div class="gallery"><div class="gmain frame gstack" id="gMain" data-i="0"${first[0] === "trio_covers" ? ' data-bg="light"' : ""} aria-roledescription="carousel" aria-label="Product images">${G.map((g, i) => `<figure class="gcard" data-i="${i}" data-p="${i ? "next" : "cur"}" style="z-index:${i + 1}" aria-hidden="${i ? "true" : "false"}">${img(g[0], g[1], ` class="${g[2] === 2 ? "photo" : g[2] ? "shadowed" : ""}"${i ? ' loading="lazy"' : ""}`)}</figure>`).join("")}${regs()}<button type="button" class="readbtn" data-read="gal" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/></svg>Read this page</button><span class="gcount" aria-live="polite"><b id="gNum">01</b> / ${String(G.length).padStart(2, "0")}</span><button type="button" class="garr prev" id="gPrev" aria-label="Previous image" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 5l-7 7 7 7"/></svg></button><button type="button" class="garr next" id="gNext" aria-label="Next image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 5l7 7-7 7"/></svg></button><span class="gzoom" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path><path d="M11 8v6M8 11h6"></path></svg></span></div>
     <div class="gthumbs" style="--tc:${G.length}">${G.map((g, i) => `<button type="button" data-i="${i}" aria-label="${esc(g[1])}"${i === 0 ? ' aria-current="true"' : ""}>${img(g[0], "", ' loading="lazy"')}</button>`).join("")}</div></div>
   <div class="buy ${k}">
     <p class="num">${set ? "Volumes I, II and III" : "Volume " + p.roman + " · " + p.tag}</p>
@@ -880,6 +883,7 @@ function bindStack() {
     });
     thumbs.forEach((t, j) => j === cur ? t.setAttribute("aria-current", "true") : t.removeAttribute("aria-current"));
     $("#gNum").textContent = String(cur + 1).padStart(2, "0");
+    const rb = $("[data-read]", gm); if (rb) rb.hidden = !spreadOf(GAL[cur]);
     $("#gPrev").disabled = cur === 0; $("#gNext").disabled = cur === n - 1;
     if (GAL[cur] && GAL[cur][0] === "trio_covers") gm.dataset.bg = "light"; else delete gm.dataset.bg;
   }
@@ -1065,6 +1069,13 @@ function boot() {
     if (e.target.closest("#chev")) { const it = e.target.closest(".navitem"); const o = it.classList.toggle("open"); $("#chev").setAttribute("aria-expanded", o); return; }
     if (e.target.closest("#checkoutBtn")) { checkout(); return; }
     if (e.target.closest("#lbRead")) { const lb = $("#lightbox"), on = lb.classList.toggle("reading"), b = $("#lbRead"); b.textContent = on ? "View the page" : "Read the page"; b.setAttribute("aria-pressed", on ? "true" : "false"); if (on) { $("#lbText").scrollTop = 0; $("#lbText").focus({ preventScroll: true }); } return; }
+    const rd = e.target.closest("[data-read]");
+    if (rd) {
+      e.stopPropagation();
+      if (rd.dataset.read === "gal") { openLightbox(GAL, +$("#gMain").dataset.i || 0, true); return; }
+      if (rd.dataset.read === "dial") { const st = rd.closest(".dstage"), im = $(".ds.on img", st); if (im) openLightbox([[null, im.alt, 0, im.currentSrc || im.src]], 0, true); return; }
+      openLightbox([[rd.dataset.img, rd.dataset.alt, 0]], 0, true); return;
+    }
     if (e.target.closest("#gMain") && !e.target.closest(".garr")) { const gm = e.target.closest("#gMain"); if (gm.dataset.dragged) { delete gm.dataset.dragged; return; } openLightbox(GAL, +gm.dataset.i || 0); return; }
     const xz = e.target.closest(".xzoom");
     if (xz) { openLightbox([[xz.dataset.img, xz.dataset.alt, 0]], 0); return; }
