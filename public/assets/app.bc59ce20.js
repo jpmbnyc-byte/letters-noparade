@@ -269,13 +269,14 @@ function spreadOf(item) {
   return m ? { kind: m[1], v: m[2] } : null;
 }
 function spreadText(s) {
-  const V = DATA.vol[s.v], vh = x => `<p class="rp-k">${x[1]}</p><h3>${x[0]}</h3><blockquote>“${x[2]}”<cite>${x[3]}</cite></blockquote>`;
+  const V = DATA.vol[s.v], mb = (th, name) => `<span class="rp-moon">${moonSvg(th, 10)}<span>${name}</span></span>`;
+  const vh = (x, th, name) => `<p class="rp-k">${x[1]}</p><div class="rp-title"><h3>${x[0]}</h3>${mb(th, name)}</div><blockquote>“${x[2]}”<cite>${x[3]}</cite></blockquote>`;
   const head = (l, r) => `<p class="rp-run"><span>${l}</span><span>${r}</span></p>`;
-  if (s.kind === "deep") return head("Moon I · Station 1 of 4", "Sat 10 Oct · New Moon") + vh(VERSE.repent) + `<p class="rp-body">${esc(V.deep)}</p><p class="rp-note">Facing page: ruled lines for your letter.</p>`;
-  if (s.kind === "daily") return head("Moon I · Station 1 of 4", "Sat 10 Oct · New Moon") + vh(VERSE.repent) + `<ol class="rp-days">${V.daily.map((d, i) => `<li><b>${DAYS7[i]}</b><span>${esc(d)}</span></li>`).join("")}</ol><p class="rp-note">Facing page: ruled lines for the week.</p>`;
-  if (s.kind === "full") { const f = FULL[s.v]; return head("Moon I · Station 3 of 4", "Mon 26 Oct · Full Moon") + vh(VERSE.rejoice) + `<p class="rp-body">${f[0]}</p><h4>Full Moon reflection</h4><ol class="rp-qs">${f[1].map(q => `<li>${q}</li>`).join("")}</ol>`; }
-  const R = REVIEW[s.v], ph = [["Waxing crescent", "New Moon", "Wed 14 Oct"], ["Waxing gibbous", "First Quarter", "Thu 22 Oct"], ["Waning gibbous", "Full Moon", "Thu 29 Oct"], ["Waning crescent", "Last Quarter", "Thu 5 Nov"]];
-  return head("Moon I · What changed", "") + ph.map(x => `<section class="rp-ph"><h4>${x[0]} <small>Since the ${x[1]} · ${x[2]}</small></h4><p>${R[0](x[1])}</p><p>${R[1](x[1])}</p></section>`).join("");
+  if (s.kind === "deep") return head("Moon I · Station 1 of 4", "Sat 10 Oct · New Moon") + vh(VERSE.repent, 0, "New Moon") + `<p class="rp-body">${esc(V.deep)}</p><p class="rp-note">Facing page: ruled lines for your letter.</p>`;
+  if (s.kind === "daily") return head("Moon I · Station 1 of 4", "Sat 10 Oct · New Moon") + vh(VERSE.repent, 0, "New Moon") + `<ol class="rp-days">${V.daily.map((d, i) => `<li><b>${DAYS7[i]}</b><span>${esc(d)}</span></li>`).join("")}</ol><p class="rp-note">Facing page: ruled lines for the week.</p>`;
+  if (s.kind === "full") { const f = FULL[s.v]; return head("Moon I · Station 3 of 4", "Mon 26 Oct · Full Moon") + vh(VERSE.rejoice, 180, "Full Moon") + `<p class="rp-body">${f[0]}</p><h4 class="rp-ih">${moonSvg(180, 9)}<span>Full Moon reflection</span></h4><ol class="rp-qs">${f[1].map(q => `<li>${q}</li>`).join("")}</ol>`; }
+  const R = REVIEW[s.v], ph = [["Waxing crescent", "New Moon", "Wed 14 Oct", 45], ["Waxing gibbous", "First Quarter", "Thu 22 Oct", 135], ["Waning gibbous", "Full Moon", "Thu 29 Oct", 225], ["Waning crescent", "Last Quarter", "Thu 5 Nov", 315]];
+  return head("Moon I · What changed", "") + ph.map(x => `<section class="rp-ph"><h4 class="rp-ih">${moonSvg(x[3], 9)}<span>${x[0]}</span> <small>Since the ${x[1]} · ${x[2]}</small></h4><p>${R[0](x[1])}</p><p>${R[1](x[1])}</p></section>`).join("");
 }
 
 let GAL = [];

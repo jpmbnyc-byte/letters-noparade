@@ -740,3 +740,13 @@ dialog h3{margin-bottom:8px}
 .gstack:has(.readbtn:not([hidden])) .gcount{bottom:66px}
 .dstage .readbtn{top:12px;bottom:auto}
 .readlink{display:inline-block;margin-top:10px;min-height:44px;padding:0;border:0;border-bottom:1px solid currentColor;background:none;color:var(--ink);font-family:var(--mono);font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+
+/* phase indicator in the reading view: a screen cue, not part of the printed page */
+.rp{--moon-dark:#1E2F3F;--moon-lit:#F1ECE2;--moon-line:#16212C}
+.rp-title{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 10px}
+.rp-title h3{margin:0}
+.rp-moon{display:inline-flex;align-items:center;gap:8px;flex:none;padding:6px 11px 6px 7px;border:1px solid rgba(22,33,44,.22);border-radius:999px;font-family:var(--mono);font-size:.74rem;letter-spacing:.14em;text-transform:uppercase;color:#16212C;background:#fff}
+.rp-moon svg{width:22px;height:22px;flex:none}
+.rp-ih{display:flex;flex-wrap:wrap;align-items:center;column-gap:10px}
+.rp-ih > svg{width:20px;height:20px;flex:none}
+.rp-ih small{flex-basis:100%;padding-left:30px}
