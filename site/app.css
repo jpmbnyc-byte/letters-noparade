@@ -660,6 +660,10 @@ dialog h3{margin-bottom:8px}
   .fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .fgrid .nl{grid-column:1 / -1}
 }
+@media (max-width:600px){
+  .hgrid .herophoto{margin:12px auto 0;width:100%;max-width:420px}
+  .herophoto img{display:block;aspect-ratio:4/5;object-position:center}
+}
 @media (max-width:860px){
   .hgrid,.duo,.duo.flip,.pdp,.bandgrid{grid-template-columns:minmax(0,1fr)}
   .duo.flip > :first-child{order:2}
