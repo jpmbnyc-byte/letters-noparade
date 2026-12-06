@@ -35,11 +35,16 @@ const book = (o = {}) => ({ kind: "book", volume: "god", months: 12, mode: "deep
 
 let r = await call("POST", "/api/checkout", { email: "a@b.co", lines: [book(), book({ volume: "god", qty: 2 })] }, { "content-type": "application/json" });
 assert.equal(r.status, 200, r.body); const co = JSON.parse(r.body); assert.equal(co.url, "https://checkout.stripe.test/c/1"); assert.equal(co.totals.subtotal, 14400);
-for (const volume of ["future","body"]) assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({volume})]})).status,409);
-assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({kind:"set"})]})).status,409);
+// All three volumes are written, so each one and the trilogy can be ordered; an unwritten edition is refused.
+for (const volume of ["future","body"]) assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({volume})]})).status,200);
+assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({kind:"set"})]})).status,200);
+{ const { READY } = await import("./lib/print-ready.js"); const saved = { ...READY }; READY.body = 1;
+  assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({volume:"body"})]})).status,409);
+  assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({kind:"set"})]})).status,409);
+  Object.assign(READY, saved); }
 assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({start_date:day.slice(0,8)+"99"})]})).status,400);
 assert.equal((await call("GET","/api/admin/health")).status,401);
-const health=JSON.parse((await call("GET","/api/admin/health",null,{authorization:"Bearer adm"})).body); assert.equal(health.checks.storage,true); assert.equal(health.checks.trilogyPrintable,false); assert.equal(health.checks.stripeLiveKey,false);
+const health=JSON.parse((await call("GET","/api/admin/health",null,{authorization:"Bearer adm"})).body); assert.equal(health.checks.storage,true); assert.equal(health.checks.trilogyPrintable,true); assert.equal(health.checks.stripeLiveKey,false);
 const id = stripeBody.get("metadata[order_id]"); assert.ok(db.has("pending:" + id)); assert.equal(ttl.get("pending:" + id), 259200);
 assert.equal(stripeBody.get("success_url"), `https://letters.test/thank-you/?order=${id}&session_id={CHECKOUT_SESSION_ID}`);          // SITE_URL falls back to the request host
 assert.equal((await call("POST", "/api/checkout", { email: "a@b.co", lines: [] })).status, 400);
