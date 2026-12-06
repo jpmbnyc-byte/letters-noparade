@@ -798,9 +798,9 @@ PAGES_FN.contact = () => `${crumbs([["Home", "/"], ["Contact"]])}
 
 PAGES_FN["thank-you"] = () => {
   const id = (curQuery().get("order") || "").toUpperCase(), ok = /^LTG-[A-Z0-9]{8}$/.test(id);
-  return `<div class="wrap"><div class="pagehead"><p class="eyebrow">Order confirmed${ok ? " · " + esc(id) : ""}</p><h1>Thank <em>you.</em></h1><p class="lede">Your order is in. A receipt is on its way to the email you gave at checkout.</p></div>
+  return `<div class="wrap"><div class="pagehead"><p class="eyebrow">Checkout return${ok ? " · " + esc(id) : ""}</p><h1>Thank <em>you.</em></h1><p class="lede">If your payment was successful, Stripe will send a receipt to the email you gave at checkout. Keep it as your confirmation.</p></div>
   <ol class="steps" style="padding-bottom:24px">
-    <li><span><b>We make your files.</b>Your name and every date are set from what you chose, usually within a day.</span></li>
+    <li><span><b>After payment is confirmed, we make your files.</b>Your name and every date are set from what you chose, usually within a day.</span></li>
     <li><span><b>Your book is printed.</b>Printed to order, then handed to the carrier.</span></li>
     <li><span><b>It ships.</b>Allow about ${CONFIG.leadTime} in all. You will get a tracking link by email.</span></li>
   </ol>
