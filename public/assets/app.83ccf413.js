@@ -636,9 +636,7 @@ PAGES_FN.home = () => {
         <div class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/about/", "About the books", "btn ghost")}</div>
         <p class="coords"><span>${fmt(nm, tz)}</span><span>${clock(nm, tz)}</span><span>New Moon</span></p></div>
       </div>
-      <a class="herophoto frame" data-l="/books/the-trilogy/" href="${href('/books/the-trilogy/')}">${img("hero_collage", "The three journals on a stone block: Letters to God standing, Letters to My Body resting on the teal Letters to Future Me. Beside them, the dated Repent spread, the foil moons, the stitched spine, the page edges and a moon across an open page", ' width="1536" height="1024"')}${regs()}
-        <span class="cbar v">Vol. I &middot; II &middot; III &mdash; A5 hardcover</span>
-        <span class="cbar h">${st.name} &middot; ${fmt(st.at, tz)} &middot; ${clock(st.at, tz)}</span></a>
+      <a class="herophoto" data-l="/books/letters-to-god/" href="${href('/books/letters-to-god/')}"><img src="/assets/volume-one-limestone.webp" alt="Navy Letters to God journal on pale limestone" width="1536" height="1024" fetchpriority="high"></a>
     </div>
     <p class="vside" aria-hidden="true">Letters to God &mdash; dated to the moon &mdash; ${money(PRICE[3])} &ndash; ${money(PRICE.set)}</p>
   </div>
