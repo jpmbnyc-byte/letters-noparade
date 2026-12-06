@@ -798,7 +798,7 @@ PAGES_FN.contact = () => `${crumbs([["Home", "/"], ["Contact"]])}
 
 PAGES_FN["thank-you"] = () => {
   const id = (curQuery().get("order") || "").toUpperCase(), ok = /^LTG-[A-Z0-9]{8}$/.test(id);
-  return `<div class="wrap"><div class="pagehead"><p class="eyebrow">Checkout return${ok ? " · " + esc(id) : ""}</p><h1>Thank <em>you.</em></h1><p class="lede">If your payment was successful, Stripe will send a receipt to the email you gave at checkout. Keep it as your confirmation.</p></div>
+  return `<div class="wrap"><div class="pagehead"><p class="eyebrow">Checkout return${ok ? " · " + esc(id) : ""}</p><h1>Thank <em>you.</em></h1><p class="lede" id="paymentStatus" role="status" aria-live="polite">Checking your payment. Please keep your Stripe receipt.</p></div>
   <ol class="steps" style="padding-bottom:24px">
     <li><span><b>After payment is confirmed, we make your files.</b>Your name and every date are set from what you chose, usually within a day.</span></li>
     <li><span><b>Your book is printed.</b>Printed to order, then handed to the carrier.</span></li>
@@ -821,7 +821,17 @@ AFTER.contact = () => {
     b.disabled = false;
   });
 };
-AFTER["thank-you"] = () => { if (/^LTG-[A-Z0-9]{8}$/.test((curQuery().get("order") || "").toUpperCase())) clearCart(); };
+AFTER["thank-you"] = async () => {
+  const q=curQuery(), order=(q.get("order")||"").toUpperCase(), session_id=q.get("session_id")||"", el=$("#paymentStatus");
+  if (!el) return;
+  if (!/^LTG-[A-F0-9]{8}$/.test(order)||!/^cs_(test|live)_[A-Za-z0-9]+$/.test(session_id)) { el.textContent="We cannot verify this checkout reference. If you paid, please keep your Stripe receipt and contact us."; return; }
+  for (let i=0;i<6;i++) {
+    try { const j=await postJSON("/payment-status",{order,session_id}); if(j.confirmed) { if(el.isConnected){el.textContent="Your payment is confirmed. Thank you for your order."; clearCart();} return; } } catch {}
+    if(!el.isConnected)return;
+    await new Promise(resolve=>setTimeout(resolve,1500));
+  }
+  if(el.isConnected) el.textContent="We are still waiting for payment confirmation. If you paid, keep your receipt and do not pay again. Contact us if confirmation does not arrive.";
+};
 
 /* ===== product page ===== */
 const MODES = { deep: ["One deep prompt a week", "a page to write in"], daily: ["Seven short lines a week", "one for each day, dated"] };
