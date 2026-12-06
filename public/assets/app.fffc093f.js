@@ -137,7 +137,39 @@ function go(p) {
   else { if (location.pathname + location.search !== p) history.pushState({}, "", p); route(); }
 }
 const PAGES_FN = {}, AFTER = {};
+let releaseMoonFilm;
+function bindMoonFilm() {
+  const film = document.querySelector(".moonfilm");
+  if (!film) return;
+  const video = film.querySelector("video"), button = film.querySelector("button");
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let visible = false, paused = motion.matches;
+  function sync() {
+    if (paused || !visible || document.hidden) { video.pause(); return; }
+    if (!video.hasAttribute("src")) video.src = "/assets/moon-waxing.mp4";
+    video.play().catch(() => {});
+  }
+  function label() { button.textContent = video.paused ? "Play film" : "Pause film"; }
+  button.onclick = () => { paused = !video.paused; sync(); };
+  video.onplay = video.onpause = label;
+  button.hidden = false;
+  function preference() { paused = motion.matches; sync(); }
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry.intersectionRatio >= 0.25;
+    sync();
+  }, { threshold: [0, 0.25] });
+  observer.observe(film);
+  motion.addEventListener("change", preference);
+  document.addEventListener("visibilitychange", sync);
+  return () => {
+    observer.disconnect();
+    motion.removeEventListener("change", preference);
+    document.removeEventListener("visibilitychange", sync);
+    video.pause();
+  };
+}
 function route() {
+  if (releaseMoonFilm) releaseMoonFilm();
   const p = curPath(), r = routeFor(p) || { id: "404", path: p, title: "Page not found | Letters to God", desc: "" };
   const fn = PAGES_FN[r.id] || PAGES_FN["404"];
   const main = $("#main");
@@ -148,6 +180,7 @@ function route() {
   const cur = $(`.nav > a[data-l="${p}"], .navitem > a[data-l="${p}"]`) || (p.startsWith("/books/") && p !== "/books/the-trilogy/" ? $('.navitem > a[data-l="/shop/"]') : null);
   if (cur) cur.setAttribute("aria-current", "page");
   if (AFTER[r.id]) AFTER[r.id](r);
+  releaseMoonFilm = bindMoonFilm();
   bindDial();
   initReveals();
   window.scrollTo(0, 0);
@@ -644,7 +677,7 @@ PAGES_FN.home = () => {
   <div class="lifestrip">${ORDER.filter(k => k !== "set").map(k => `<a class="lifecard reveal" data-l="${prodPath(k)}" href="${href(prodPath(k))}"><span class="frame lifeimg">${img("camp_" + k, PROD[k].title + ", Volume " + PROD[k].roman + ", on a stone plinth beside its subtitle: " + SUBT[k], ' loading="lazy"')}${regs()}</span><span class="lcap"><em>Volume ${PROD[k].roman}</em><b>${PROD[k].title}</b></span></a>`).join("")}</div>
 </div></section>
 <section class="blk whymoon" id="moon"><div class="wrap wmgrid">
-  <figure class="wmfig reveal"><span class="frame wmimg">${img("moon_detail", "Close-up of the Volume I cover: eight foil moons above the title, the first a thin crescent", ' loading="lazy" width="534" height="326"')}${regs()}</span>
+  <figure class="wmfig reveal"><div class="moonfilm"><video muted playsinline loop preload="none" poster="/assets/moon-crescent.jpg" aria-label="A waxing moon brightens against the night sky"></video><button type="button" hidden>Play film</button></div>
     <figcaption><span class="wmrow" aria-hidden="true">${[0, 45, 90, 135, 180, 225, 270, 315].map((t, i) => `<i${i === 1 ? ' class="hi"' : ""}>${moonSvg(t, 9)}</i>`).join("")}</span>Eight moons on every cover. The first crescent is barely a thread of light.</figcaption></figure>
   <div class="wmcopy">
     <p class="eyebrow reveal">Why the moon</p>
