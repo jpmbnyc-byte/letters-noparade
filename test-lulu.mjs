@@ -41,7 +41,7 @@ Object.assign(process.env, {
   ADMIN_TOKEN: "adm", SITE_URL: "https://letters.test", LULU_CLIENT_KEY: "lkey", LULU_CLIENT_SECRET: "lsecret",
   LULU_CONTACT_EMAIL: "jp@noparade.store", RESEND_API_KEY: "re_x", EMAIL_FROM: "Letters to God <orders@noparade.store>", CRON_SECRET: "cron",
 });
-const { default: handler } = await import("./api/[...path].js");
+const { default: handler } = await import("./api/index.js");
 const { READY } = await import("./lib/print-ready.js");
 const { fileUrl } = await import("./lib/lulu.js");
 

@@ -1,6 +1,6 @@
 # Letters to God store on Vercel
 
-Static site in `public/`, and one Vercel Function (`api/[...path].js`) that does checkout, the Stripe webhook, sign-ups, contact and the order list. Orders live in Upstash Redis. The same handler ran as a Cloudflare Worker before, and is tested here (`node test.mjs`).
+Static site in `public/`, and one Vercel Function (`api/index.js`) that does checkout, the Stripe webhook, sign-ups, contact and the order list. Orders live in Upstash Redis. The same handler ran as a Cloudflare Worker before, and is tested here (`node test.mjs`).
 
 ## Deploy (works from a phone browser)
 
