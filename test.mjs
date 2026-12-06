@@ -36,6 +36,15 @@ assert.equal((await call("GET", "/api/index?route=admin")).status, 303);
 assert.equal((await call("GET", "/admin")).status, 303);
 assert.equal((await call("POST", "/api/index?route=checkout", { email: "a@b.co", lines: [] }, { "content-type": "application/json" })).status, 400);
 
+// An admin page that fails says why (here: Redis unreachable) instead of a bare JSON error.
+{ const keys = ["KV_REST_API_URL","KV_REST_API_TOKEN","UPSTASH_REDIS_REST_URL","UPSTASH_REDIS_REST_TOKEN"], saved = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  const login = await call("POST", "/api/index?route=admin/login", "password=adm", { "content-type": "application/x-www-form-urlencoded" });
+  const cookie = (login.headers["set-cookie"] || "").split(";")[0]; assert.ok(cookie, "signed in");
+  for (const k of keys) delete process.env[k];
+  const rr = await call("GET", "/api/index?route=admin", null, { cookie });
+  for (const k of keys) if (saved[k] != null) process.env[k] = saved[k];
+  assert.equal(rr.status, 500); assert.match(rr.body, /The admin page couldn't load/); assert.match(rr.body, /Redis is not connected/); }
+
 const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 const book = (o = {}) => ({ kind: "book", volume: "god", months: 12, mode: "deep", name: "Marielle", start_date: day, tz: "America/New_York", qty: 1, ...o });
 

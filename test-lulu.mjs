@@ -145,7 +145,8 @@ assert.equal(sent.tokens, 1);                                                   
 // 7. Owner pages: connection panel, and connecting Lulu's status updates.
 r = await call("GET", "/admin", null, { cookie });
 assert.match(r.body, /SANDBOX/); assert.match(r.body, /Status updates not connected yet/);
-r = await call("POST", "/admin/lulu/webhook", "", { cookie, origin: "https://letters.test" });
+assert.equal((await call("POST", "/admin/lulu/webhook", "", { cookie, origin: "https://evil.test" })).status, 403);   // another site's form is blocked
+r = await call("POST", "/admin/lulu/webhook", "", { cookie, origin: "null" });                                   // Safari's "Origin: null" is fine
 assert.equal(r.status, 303); assert.deepEqual(sent.hooks[0], { topics: ["PRINT_JOB_STATUS_CHANGED"], url: "https://letters.test/api/lulu-webhook" });
 assert.match((await call("GET", "/admin", null, { cookie })).body, /Status updates connected/);
 
