@@ -10,7 +10,7 @@
       "excludeFiles": "print/out/**",
       "maxDuration": 60
     },
-    "api/*.js": {
+    "api/index.js": {
       "maxDuration": 60
     }
   },
@@ -23,11 +23,15 @@
   "rewrites": [
     {
       "source": "/admin",
-      "destination": "/api/admin"
+      "destination": "/api/index?route=admin"
     },
     {
       "source": "/admin/:path*",
-      "destination": "/api/admin/:path*"
+      "destination": "/api/index?route=admin/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?route=:path*"
     }
   ],
   "headers": [

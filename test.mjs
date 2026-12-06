@@ -21,7 +21,7 @@ globalThis.fetch = async (u, init) => {
 };
 process.env.KV_REST_API_URL = "https://redis.test"; process.env.KV_REST_API_TOKEN = "rtok";
 process.env.STRIPE_SECRET_KEY = "sk_test"; process.env.STRIPE_WEBHOOK_SECRET = "whsec_t"; process.env.ADMIN_TOKEN = "adm";
-const { default: handler } = await import("./api/[...path].js");
+const { default: handler } = await import("./api/index.js");
 
 const call = async (method, path, body, headers = {}) => {
   const raw = body == null ? "" : typeof body === "string" ? body : JSON.stringify(body);
@@ -30,6 +30,12 @@ const call = async (method, path, body, headers = {}) => {
   await new Promise(done => { out.done = done; Object.defineProperty(res, "statusCode", { set: v => (out.status = v), get: () => out.status }); handler(req, res); });
   return out;
 };
+// vercel.json rewrites /api/* and /admin/* to /api/index?route=<path>; the function must route them the same way.
+assert.equal((await call("GET", "/api/index?route=admin/health")).status, 401);
+assert.equal((await call("GET", "/api/index?route=admin")).status, 303);
+assert.equal((await call("GET", "/admin")).status, 303);
+assert.equal((await call("POST", "/api/index?route=checkout", { email: "a@b.co", lines: [] }, { "content-type": "application/json" })).status, 400);
+
 const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 const book = (o = {}) => ({ kind: "book", volume: "god", months: 12, mode: "deep", name: "Marielle", start_date: day, tz: "America/New_York", qty: 1, ...o });
 
