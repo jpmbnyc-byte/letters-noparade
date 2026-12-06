@@ -143,26 +143,23 @@ function bindMoonFilm() {
   if (!film) return;
   const video = film.querySelector("video"), button = film.querySelector("button");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let visible = false, paused = motion.matches;
+  let paused = motion.matches;
+  video.muted = true;
   function sync() {
-    if (paused || !visible || document.hidden) { video.pause(); return; }
+    if (paused || document.hidden) { video.pause(); return; }
     if (!video.hasAttribute("src")) video.src = "/assets/moon-waxing.mp4";
-    video.play().catch(() => {});
+    video.play().catch(label);
   }
   function label() { button.textContent = video.paused ? "Play film" : "Pause film"; }
   button.onclick = () => { paused = !video.paused; sync(); };
   video.onplay = video.onpause = label;
   button.hidden = false;
   function preference() { paused = motion.matches; sync(); }
-  const observer = new IntersectionObserver(([entry]) => {
-    visible = entry.intersectionRatio >= 0.25;
-    sync();
-  }, { threshold: [0, 0.25] });
-  observer.observe(film);
   motion.addEventListener("change", preference);
   document.addEventListener("visibilitychange", sync);
+  sync();
+  label();
   return () => {
-    observer.disconnect();
     motion.removeEventListener("change", preference);
     document.removeEventListener("visibilitychange", sync);
     video.pause();
@@ -491,36 +488,16 @@ function experienceSection(k) {
   return `<div class="xp">${seq.map((o, i) => xpanel(i, o)).join("")}</div>`;
 }
 
-/* ===== making-of: an honest craft carousel, full-bleed with scroll-snap ===== */
-function mkSlide(i, imgKey, alt, cap) {
-  return `<div class="mkslide">${img(imgKey, alt, ' loading="lazy"')}<p class="mkcap">${cap}</p></div>`;
-}
 function makingSection(k) {
-  const set = k === "set";
-  const slides = set ? [
-    ["trio_covers", "The three volumes of Letters to God side by side", "Indigo, teal and rust — one to God, one to the person you’re becoming, one to the body."],
-    ["spread_deep_god", "A station spread from Volume I", "The same forty-eight commands of Jesus, in the King James words, printed three times in three voices."],
-    ["spread_review_god", "The review spread from Volume I", "Every date in every volume calculated from the real phases of the moon, for your time zone."],
-    ["belongs_god", "The belongs-to page, with a name printed on it", "Each of the three carries its own name, set before anything else is printed."]
-  ] : [
-    ["cover_" + k, PROD[k].title + ", front cover", "A5 hardcover, casewrap, matte — bound to order, never kept in stock."],
-    ["belongs_" + k, "The belongs-to page, with a name printed on it", "Your name is set on the belongs-to page before a single copy is printed."],
-    ["spread_deep_" + k, "A station spread from " + PROD[k].title, "Forty-eight commands of Jesus, compiled from the Gospels in the King James words, one to a station."],
-    ["spread_review_" + k, "The review spread from " + PROD[k].title, "Every date is calculated from the real phases of the moon — New, First Quarter, Full, Last Quarter — for your start day and time zone."],
-    ["wrap_" + k, PROD[k].title + ", full cover with spine and back", "Uncoated white paper, chosen so the ink dries into the page instead of sitting on top of it."]
-  ];
-  return `<section class="blk mk"><div class="wrap"><div class="head reveal"><p class="eyebrow">How it’s made</p><h2>How each copy comes together.</h2><p class="lede">${set ? "One process behind all three volumes, from the blank casewrap to the moon dates on the page." : "Nothing sits on a shelf waiting for you. Here is what happens between your order and your door."}</p></div></div>
-  <div class="mkrail" id="mkRail"><div class="mktrack">${slides.map((s, i) => mkSlide(i, s[0], s[1], s[2])).join("")}</div></div>
-  <div class="wrap"><div class="mkdots" id="mkDots">${slides.map((_, i) => `<span${i === 0 ? ' class="on"' : ""}></span>`).join("")}</div></div></section>`;
-}
-function bindMakingRail() {
-  const rail = $("#mkRail"); if (!rail) return;
-  const slides = $$(".mkslide", rail), dots = $$("#mkDots span");
-  if (!slides.length) return;
-  const io = new IntersectionObserver(entries => {
-    entries.forEach(en => { if (en.intersectionRatio > .6) { const i = slides.indexOf(en.target); dots.forEach((d, j) => d.classList.toggle("on", j === i)); } });
-  }, { root: rail, threshold: [.6] });
-  slides.forEach(s => io.observe(s));
+  const set = k === "set", volume = set ? "god" : k;
+  return `<section class="blk mk"><div class="wrap">
+    <div class="head reveal"><p class="eyebrow">How it’s made</p><h2>How each copy comes together.</h2></div>
+    <div class="making-layout"><figure><img src="${IMG["wrap_" + volume]}" alt="Flat cover artwork for ${PROD[volume].title}, showing the back, spine and front" loading="lazy"><figcaption>${PROD[volume].title} · The printed cover, before binding.</figcaption></figure>
+    <ol class="making-steps">
+      <li><h3>The name inside</h3><p>${set ? "Choose the name for each volume. We print it on the opening page of that journal." : "Choose the name for the opening page. We set it into the interior before the book goes to print."}</p></li>
+      <li><h3>The dates on the page</h3><p>Your start date and time zone determine the lunar calendar inside. Each quarter turn of the moon opens a new writing station.</p></li>
+      <li><h3>The bound copy</h3><p>We print the dated pages and bind them into a matte A5 hardcover. ${set ? "The three finished volumes are prepared for delivery." : "Your finished journal ships to the address on your order."}</p></li>
+    </ol></div></div></section>`;
 }
 
 /* ===== pages ===== */
@@ -677,7 +654,7 @@ PAGES_FN.home = () => {
   <div class="lifestrip">${ORDER.filter(k => k !== "set").map(k => `<a class="lifecard reveal" data-l="${prodPath(k)}" href="${href(prodPath(k))}"><span class="frame lifeimg">${img("camp_" + k, PROD[k].title + ", Volume " + PROD[k].roman + ", on a stone plinth beside its subtitle: " + SUBT[k], ' loading="lazy"')}${regs()}</span><span class="lcap"><em>Volume ${PROD[k].roman}</em><b>${PROD[k].title}</b></span></a>`).join("")}</div>
 </div></section>
 <section class="blk whymoon" id="moon"><div class="wrap wmgrid">
-  <figure class="wmfig reveal"><div class="moonfilm"><video muted playsinline loop preload="none" poster="/assets/moon-crescent.jpg" aria-label="A waxing moon brightens against the night sky"></video><button type="button" hidden>Play film</button></div>
+  <figure class="wmfig reveal"><div class="moonfilm"><video autoplay muted playsinline loop preload="none" poster="/assets/moon-crescent.jpg" aria-label="A waxing moon brightens against the night sky"></video><button type="button" hidden>Play film</button></div>
     <figcaption><span class="wmrow" aria-hidden="true">${[0, 45, 90, 135, 180, 225, 270, 315].map((t, i) => `<i${i === 1 ? ' class="hi"' : ""}>${moonSvg(t, 9)}</i>`).join("")}</span>Eight moons on every cover. The first crescent is barely a thread of light.</figcaption></figure>
   <div class="wmcopy">
     <p class="eyebrow reveal">Why the moon</p>
@@ -972,7 +949,6 @@ function bindStack() {
 function bindPdp(k) {
   const set = k === "set", tzSel = $("#f-tz");
   GAL = galleryFor(k);
-  bindMakingRail();
   tzSel.value = guessZone(); $("#f-start").min = plusDays(0); $("#f-start").max = plusDays(365); $("#f-start").value = plusDays(14);
   bindStack();
   function update() {
