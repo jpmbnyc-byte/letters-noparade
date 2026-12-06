@@ -869,14 +869,20 @@ function pdpPage(k) {
     <dl class="specrow">${specs.map(s => `<div><dt>${s[0]}</dt><dd>${s[1]}</dd></div>`).join("")}</dl>
     <form class="form" id="pdpForm" novalidate>
       ${opts}
+      <fieldset class="startset"><legend>Start date · When your book begins</legend>
+        <p class="fine">Every book begins at a New Moon. Choose one of the next three, or any date, and it begins at the first New Moon after it.</p>
+        <div class="choices c3" id="nmChoices" role="radiogroup" aria-label="Start at a New Moon"></div>
+        <div class="field startother"><label for="f-start">Or choose a date</label><input type="date" id="f-start"></div>
+        <p class="startsum" id="startSum" aria-live="polite"></p>
+      </fieldset>
       <fieldset><legend>Printed page layout</legend><div class="choices c2">${["deep", "daily"].map((m, i) => `<div class="choice"><input type="radio" name="mode" id="md_${m}" value="${m}"${i === 0 ? " checked" : ""}><label for="md_${m}"><img class="layout-sample" src="${IMG["spread_" + m + "_" + (set ? "god" : k)]}" alt="" loading="lazy"><span class="t">${MODES[m][0]}</span><span class="s">${MODES[m][1]}</span></label></div>`).join("")}</div></fieldset>
       <fieldset><legend>Make it yours</legend><div style="display:grid;gap:16px">
         <div class="field"><label for="f-name">Name for the &ldquo;belongs to&rdquo; page</label><input type="text" id="f-name" maxlength="40" autocomplete="off" placeholder="Your name, or the person you are giving it to"><small>Printed on the belongs-to page. Leave blank to write it in yourself.</small></div>
-        <div class="row2"><div class="field"><label for="f-start">Start date</label><input type="date" id="f-start"><small>Your first station is the next New Moon on or after this date.</small><button type="button" class="link" id="nmBtn" style="text-align:left">Pick the first New Moon two weeks out</button></div>
-        <div class="field"><label for="f-tz">Time zone</label><select id="f-tz">${ZONES.map(z => `<option value="${z[0]}">${z[1]} (${z[0].split("/")[1].replace("_", " ")})</option>`).join("")}</select><small>Dates print in this zone.</small></div></div>
+        <div class="field"><label for="f-tz">Time zone</label><select id="f-tz">${ZONES.map(z => `<option value="${z[0]}">${z[1]} (${z[0].split("/")[1].replace("_", " ")})</option>`).join("")}</select><small>Dates print in this zone.</small></div>
       </div></fieldset>
       <div class="moonbox" aria-live="polite"><p class="eyebrow" id="moonLead">Your first moon</p><div class="dates" id="moonDates"></div>
         <details class="all"><summary>All the dates in ${set ? "each book" : "your book"}</summary><div class="tscroll"><table class="moons" id="moonTable"></table></div></details></div>
+      <p class="buysum" id="buySum"></p>
       <div class="buyrow"><div class="qty" role="group" aria-label="Quantity"><button type="button" id="qMinus" aria-label="One fewer">&minus;</button><output id="qty" aria-live="polite">1</output><button type="button" id="qPlus" aria-label="One more">+</button></div>
         <button class="btn accent block" type="submit" id="buyBtn">Add to cart</button></div>
       <p class="msg" id="pdpMsg" role="status"></p>
@@ -956,15 +962,32 @@ function bindStack() {
 function bindPdp(k) {
   const set = k === "set", tzSel = $("#f-tz");
   GAL = galleryFor(k);
-  tzSel.value = guessZone(); $("#f-start").min = plusDays(0); $("#f-start").max = plusDays(365); $("#f-start").value = plusDays(14);
+  tzSel.value = guessZone(); $("#f-start").min = plusDays(0); $("#f-start").max = plusDays(365);
+  const LEAD = 12;                                                                // days: printing and shipping take about 7 to 14
+  const localIso = (ms, tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+  function moonChoices(keep) {                                                    // the next three New Moons far enough out to arrive in time
+    const tz = tzSel.value, L = lunations(Date.now() + LEAD * 864e5, 3), cur = keep || $("#f-start").value;
+    $("#nmChoices").innerHTML = L.map((r, i) => { const v = localIso(r[0], tz);
+      return `<div class="choice"><input type="radio" name="nm" id="nm${i}" value="${v}"${v === cur ? " checked" : ""}><label for="nm${i}"><span class="t">${fmt(r[0], tz)}</span><span class="s">${i ? "New Moon" : "Next New Moon"}</span></label></div>`; }).join("");
+    $$("#nmChoices input").forEach(el => el.addEventListener("change", () => { $("#f-start").value = el.value; update(); }));
+    return L.map(r => localIso(r[0], tz));
+  }
+  $("#f-start").value = moonChoices("")[0];
+  moonChoices($("#f-start").value);
+  tzSel.addEventListener("change", () => moonChoices());
   bindStack();
   function update() {
     const c = readCfg(k), unit = set ? PRICE.set : PRICE[c.months];
     $("#pAmt").textContent = money(unit);
     if (!set) { $("#pWas").textContent = c.months === 12 ? "or " + money(PRICE[3]) + " for 3 moons" : c.months === 6 ? "or " + money(PRICE[12]) + " for all 12 moons" : "or " + money(PRICE[12]) + " for all 12 moons"; $("#specPages").textContent = PAGES[c.months]; }
     $("#buyBtn").textContent = "Add to cart · " + money(unit * c.qty);
+    $$("#nmChoices input").forEach(el => (el.checked = el.value === c.start_date));
+    if (!c.start_date) { $("#startSum").textContent = "Choose when your book begins."; $("#buySum").textContent = ""; }
     if (c.start_date) {
-      const s = stationRows(c.start_date, c.months, c.tz);
+      const s = stationRows(c.start_date, c.months, c.tz), soon = c.start_date < plusDays(LEAD);
+      const begins = fmt(s.L[0][0], c.tz);
+      $("#startSum").innerHTML = `Your book begins <b>${begins}</b>, at the New Moon.` + (soon ? ` <span class="warn">That is soon: allow about ${CONFIG.leadTime} for printing and delivery, so it may arrive after its first station.</span>` : "");
+      $("#buySum").innerHTML = `Begins <b>${begins}</b> · New Moon · dates in ${esc(c.tz.split("/")[1].replace("_", " "))} time`;
       $("#moonLead").textContent = "Your first moon opens " + fmt(s.L[0][0], c.tz, true);
       $("#moonDates").innerHTML = s.rows;
       $("#moonTable").innerHTML = `<thead><tr><th>Moon</th><th>New</th><th>1st Qtr</th><th>Full</th><th>Last Qtr</th></tr></thead><tbody>` + s.L.map((r, i) => `<tr><td>${i + 1}</td>${r.map(t => `<td>${fmt(t, c.tz)}</td>`).join("")}</tr><tr class="midrow"><td></td><td colspan="4">What changed: ${s.M[i].map(t => fmt(t, c.tz)).join(" · ")}</td></tr>`).join("") + `</tbody>`;
@@ -973,11 +996,6 @@ function bindPdp(k) {
   $$("#pdpForm input, #pdpForm select").forEach(el => { el.addEventListener("input", update); el.addEventListener("change", update); });
   $("#qMinus").addEventListener("click", () => { const q = $("#qty"); q.textContent = Math.max(1, +q.textContent - 1); update(); });
   $("#qPlus").addEventListener("click", () => { const q = $("#qty"); q.textContent = Math.min(CONFIG.limits.qty, +q.textContent + 1); update(); });
-  $("#nmBtn").addEventListener("click", () => {
-    const tz = tzSel.value, t = lunations(Date.now() + 14 * 864e5, 1)[0][0];
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(t);
-    $("#f-start").value = parts; update();
-  });
   $("#pdpForm").addEventListener("submit", e => {
     e.preventDefault(); const c = readCfg(k), m = $("#pdpMsg"); m.className = "msg";
     if (!c.start_date) { m.className = "msg err"; m.textContent = "Choose a start date."; $("#f-start").focus(); return; }
