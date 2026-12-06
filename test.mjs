@@ -41,16 +41,21 @@ assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({sta
 assert.equal((await call("GET","/api/admin/health")).status,401);
 const health=JSON.parse((await call("GET","/api/admin/health",null,{authorization:"Bearer adm"})).body); assert.equal(health.checks.storage,true); assert.equal(health.checks.trilogyPrintable,false); assert.equal(health.checks.stripeLiveKey,false);
 const id = stripeBody.get("metadata[order_id]"); assert.ok(db.has("pending:" + id)); assert.equal(ttl.get("pending:" + id), 259200);
-assert.equal(stripeBody.get("success_url"), `https://letters.test/thank-you/?order=${id}`);          // SITE_URL falls back to the request host
+assert.equal(stripeBody.get("success_url"), `https://letters.test/thank-you/?order=${id}&session_id={CHECKOUT_SESSION_ID}`);          // SITE_URL falls back to the request host
 assert.equal((await call("POST", "/api/checkout", { email: "a@b.co", lines: [] })).status, 400);
 
+assert.equal(stripeBody.get("payment_method_types[0]"),"card");
+assert.equal(stripeBody.get("payment_method_types[1]"),"link");
+assert.equal(JSON.parse((await call("POST","/api/payment-status",{order:id,session_id:"cs_test_fake"})).body).confirmed,false);
 const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("whsec_t"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const sign = async (b, t) => [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${b}`)))].map(x => x.toString(16).padStart(2, "0")).join("");
 const ev = (oid, sid) => JSON.stringify({ type: "checkout.session.completed", data: { object: { id: sid, payment_status: "paid", amount_total: 15300, metadata: { order_id: oid },
   customer_details: { email: "a@b.co" }, shipping_details: { name: "A B", address: { line1: "1 Broadway", city: "Bayonne", state: "NJ", postal_code: "07002", country: "US" } } } } });
 const wh = async e => { const t = Math.floor(Date.now() / 1000); return call("POST", "/api/stripe-webhook", e, { "stripe-signature": `t=${t},v1=${await sign(e, t)}` }); };
-assert.equal((await wh(ev(id, "cs_1"))).status, 200); assert.equal((await wh(ev(id, "cs_1"))).status, 200);   // twice
+assert.equal((await wh(ev(id, "cs_test_1"))).status, 200); assert.equal((await wh(ev(id, "cs_test_1"))).status, 200);   // twice
 assert.ok(db.has("order:" + id) && !db.has("pending:" + id));
+assert.equal(JSON.parse((await call("POST","/api/payment-status",{order:id,session_id:"cs_test_1"})).body).confirmed,true);
+assert.equal(JSON.parse((await call("POST","/api/payment-status",{order:id,session_id:"cs_test_wrong"})).body).confirmed,false);
 assert.equal((await call("POST", "/api/stripe-webhook", ev(id, "cs_2"), { "stripe-signature": "t=1,v1=00" })).status, 400);
 await wh(ev("LTG-GONE", "cs_3"));
 
