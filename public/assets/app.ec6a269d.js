@@ -861,7 +861,7 @@ function pdpPage(k) {
     <dl class="specrow">${specs.map(s => `<div><dt>${s[0]}</dt><dd>${s[1]}</dd></div>`).join("")}</dl>
     <form class="form" id="pdpForm" novalidate>
       ${opts}
-      <fieldset><legend>How you answer</legend><div class="choices c2">${["deep", "daily"].map((m, i) => `<div class="choice"><input type="radio" name="mode" id="md_${m}" value="${m}"${i === 0 ? " checked" : ""}><label for="md_${m}"><span class="t">${MODES[m][0]}</span><span class="s">${MODES[m][1]}</span></label></div>`).join("")}</div></fieldset>
+      <fieldset><legend>Printed page layout</legend><div class="choices c2">${["deep", "daily"].map((m, i) => `<div class="choice"><input type="radio" name="mode" id="md_${m}" value="${m}"${i === 0 ? " checked" : ""}><label for="md_${m}"><img class="layout-sample" src="${IMG["spread_" + m + "_" + (set ? "god" : k)]}" alt="" loading="lazy"><span class="t">${MODES[m][0]}</span><span class="s">${MODES[m][1]}</span></label></div>`).join("")}</div></fieldset>
       <fieldset><legend>Make it yours</legend><div style="display:grid;gap:16px">
         <div class="field"><label for="f-name">Name for the &ldquo;belongs to&rdquo; page</label><input type="text" id="f-name" maxlength="40" autocomplete="off" placeholder="Your name, or the person you are giving it to"><small>Printed on the belongs-to page. Leave blank to write it in yourself.</small></div>
         <div class="row2"><div class="field"><label for="f-start">Start date</label><input type="date" id="f-start"><small>Your first station is the next New Moon on or after this date.</small><button type="button" class="link" id="nmBtn" style="text-align:left">Pick the first New Moon two weeks out</button></div>

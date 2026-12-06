@@ -782,3 +782,5 @@ dialog h3{margin-bottom:8px}
 .moonfilm{position:relative;background:#101827;isolation:isolate}
 .moonfilm video{display:block;width:100%;aspect-ratio:16/9;mix-blend-mode:screen}
 .moonfilm button{position:absolute;bottom:.6rem;right:.6rem;min-height:44px;padding:0 .85rem;background:#101827;color:#fff;border:1px solid #89909a;font:inherit;cursor:pointer}
+
+.choice .layout-sample{display:block;width:100%;height:auto;aspect-ratio:1.45;object-fit:contain;margin-bottom:.65rem}
