@@ -25,6 +25,13 @@ export default async function handler(req, res) {
     res.end(Buffer.from(await r.arrayBuffer()));
   } catch (e) {
     console.error(e);
-    res.statusCode = 500; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ error: "Server error." }));
+    res.statusCode = 500;
+    if (/^\/(api\/)?(index\?route=)?admin/.test(req.url || "")) {          // the owner's pages: say what went wrong (config errors, never secrets)
+      const msg = String(e && e.message || e).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]).slice(0, 300);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Admin error</title><body style="font:16px/1.5 system-ui;padding:24px;max-width:560px"><h1 style="font-size:20px">The admin page couldn't load</h1><p>${msg}</p><p><a href="/admin">Try again</a></p>`);
+      return;
+    }
+    res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ error: "Server error." }));
   }
 }
