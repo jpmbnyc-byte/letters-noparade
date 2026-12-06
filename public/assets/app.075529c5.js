@@ -666,7 +666,7 @@ PAGES_FN.home = () => {
 ${dialSection("god")}
 <section class="band" id="trilogy"><div class="wrap bandgrid">
   <div class="bandimg reveal">${img("trio_covers", "The three volumes of Letters to God side by side", ' loading="lazy"')}</div>
-  <div class="bandtext reveal"><p class="eyebrow">The trilogy</p><h2>A year, <em>three voices.</em></h2><p class="lede">Write to God in Volume I, forward to yourself in Volume II, and from the body in Volume III. Twelve moons each, three separate books, ${money(PRICE.set)} against $144 apart.</p><p class="cta-row">${L("/books/the-trilogy/", "Personalize the set", "btn")}</p></div>
+  <div class="bandtext reveal"><p class="eyebrow">The trilogy</p><h2>Three journals to deepen the relationships <em>you live with every day.</em></h2><p class="lede"><em>Letters to God</em> makes room for an honest conversation with God.</p><p class="lede"><em>Letters to My Body</em> invites you to listen to the body that carries you.</p><p class="lede"><em>Letters to Future Me</em> connects who you are right now with who you’re becoming, one letter at a time.</p><p>Twelve moons each, three separate books, ${money(PRICE.set)} against $144 apart.</p><p class="cta-row">${L("/books/the-trilogy/", "Personalize the set", "btn")}</p></div>
   <p class="bandv" aria-hidden="true">One year &middot; three books &middot; one moon</p>
 </div></section>
 <section class="blk" id="commands"><div class="wrap">
