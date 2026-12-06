@@ -81,11 +81,15 @@ assert.equal(iurl.origin + iurl.pathname, "https://letters.test/api/print-file")
 assert.equal(iurl.searchParams.get("k"), "interior"); assert.equal(iurl.searchParams.get("n"), "Marielle"); assert.equal(iurl.searchParams.get("s"), day);
 assert.equal(sent.tokens, 1);
 
-// 2. Editions whose prompts aren't written yet (Volumes II and III, so also the trilogy) are held, not sent.
+// 2. An edition whose prompts aren't all written is held, not sent. All three volumes are complete now,
+//    so the hold is simulated by lowering READY for the length of this check.
 sent.lulu.length = 0;
+const savedReady = { ...READY };
+READY.body = 1;
 const id2 = await pay([book({ volume: "body", months: 3 })]);
 o = order(id2);
 assert.equal(o.status, "needs_attention"); assert.equal(sent.lulu.length, 0); assert.match(o.history.at(-1).note, /Letters to My Body \(3 moons\) can't be printed yet: prompts are written for 1 of the 12/);
+READY.future = 1;
 o = order(await pay([book({ kind: "set" })]));
 assert.equal(o.status, "needs_attention"); assert.equal(sent.lulu.length, 0); assert.match(o.history.at(-1).note, /Letters to Future Me \(12 moons\).*Letters to My Body \(12 moons\)/);
 
@@ -144,6 +148,11 @@ r = await call("POST", "/admin/lulu/webhook", "", { cookie, origin: "https://let
 assert.equal(r.status, 303); assert.deepEqual(sent.hooks[0], { topics: ["PRINT_JOB_STATUS_CHANGED"], url: "https://letters.test/api/lulu-webhook" });
 assert.match((await call("GET", "/admin", null, { cookie })).body, /Status updates connected/);
 
+// 7b. Restore readiness: with every volume written, the trilogy goes straight to print.
+Object.assign(READY, savedReady);
+{ const before = sent.lulu.length; const t = order(await pay([book({ kind: "set" })]));
+  assert.equal(t.status, "sent_to_print"); assert.equal(sent.lulu.length, before + 1); }
+
 // 8. Volume readiness in lib/print-ready.js matches the Python prompt files.
 let py = null; try { py = JSON.parse(execFileSync("python3", ["-c", "import sys,json; sys.path.insert(0,'print'); import build; print(json.dumps({k: build.ready_commands(k) for k in ('god','future','body')}))"]).toString()); } catch {}
 if (py) assert.deepEqual(READY, py); else console.log("(skipped: python3 with reportlab/ephem not installed)");
@@ -167,7 +176,7 @@ for url in sys.argv[1:]:
   assert.equal(out[0], "200 b'%PDF-'");                                              // interior
   assert.equal(out[1], "200 b'%PDF-'");                                              // cover
   assert.match(out[2], /^403/);                                                       // tampered link
-  assert.match(out[3], /^422/);                                                       // Volume II isn't written yet
+  assert.equal(out[3], "200 b'%PDF-'");                                              // Volume II is written: it builds
 }
 console.log("lulu tests passed");
 

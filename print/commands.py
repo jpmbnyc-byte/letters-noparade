@@ -102,6 +102,6 @@ COMMANDS = [
  dict(n=47, name="Receive God’s Power", ref="Luke 24:49",
       kjv="And, behold, I send the promise of my Father upon you: but tarry ye in the city of Jerusalem, until ye be endued with power from on high."),
  dict(n=48, name="Make Disciples", ref="Matthew 28:19-20",
-      kjv="Go ye therefore, and teach all nations, baptizing them in the name of the Father, and of the Son, and of the Holy Ghost: Teaching them to observe all things whatsoever I have commanded you: and, lo, I am with you alway, even unto the end of the world. Amen. winging it"),
+      kjv="Go ye therefore, and teach all nations, baptizing them in the name of the Father, and of the Son, and of the Holy Ghost: Teaching them to observe all things whatsoever I have commanded you: and, lo, I am with you alway, even unto the end of the world. Amen."),
 ]
 assert [c["n"] for c in COMMANDS] == list(range(1, 49))
