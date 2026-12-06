@@ -56,9 +56,10 @@ const hex = async (secret, msg) => { const k = await crypto.subtle.importKey("ra
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)))].map(x => x.toString(16).padStart(2, "0")).join(""); };
 const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 const book = (o = {}) => ({ kind: "book", volume: "god", months: 12, mode: "deep", name: "Marielle", start_date: day, tz: "America/New_York", qty: 1, ...o });
-const pay = async (lines, extra = {}) => {
+const pay = async (lines, extra = {}, afterCheckout) => {
   const r = await call("POST", "/api/checkout", { email: "a@b.co", lines }, { "content-type": "application/json" }); assert.equal(r.status, 200, r.body);
   const id = JSON.parse(r.body).id;
+  if (afterCheckout) afterCheckout();
   const e = JSON.stringify({ type: "checkout.session.completed", data: { object: { id: "cs_" + id, payment_status: "paid", amount_total: 5300, metadata: { order_id: id },
     customer_details: { email: "a@b.co", phone: "+1 201 555 0100" }, shipping_details: { name: "Ana Bobo", address: { line1: "1 Broadway", city: "Bayonne", state: "NJ", postal_code: "07002", country: "US" } }, ...extra } } });
   const t = Math.floor(Date.now() / 1000);
@@ -81,16 +82,16 @@ assert.equal(iurl.origin + iurl.pathname, "https://letters.test/api/print-file")
 assert.equal(iurl.searchParams.get("k"), "interior"); assert.equal(iurl.searchParams.get("n"), "Marielle"); assert.equal(iurl.searchParams.get("s"), day);
 assert.equal(sent.tokens, 1);
 
-// 2. An edition whose prompts aren't all written is held, not sent. All three volumes are complete now,
-//    so the hold is simulated by lowering READY for the length of this check.
+// 2. Checkout refuses editions that aren't written (see test.mjs). If one stops being printable between
+//    checkout and payment, the paid order is held, not sent. Simulated by lowering READY after checkout;
+//    it stays lowered until 7b so the daily sweep leaves these orders alone.
 sent.lulu.length = 0;
 const savedReady = { ...READY };
-READY.body = 1;
-const id2 = await pay([book({ volume: "body", months: 3 })]);
+const id2 = await pay([book({ volume: "body", months: 3 })], {}, () => { READY.body = 1; });
 o = order(id2);
 assert.equal(o.status, "needs_attention"); assert.equal(sent.lulu.length, 0); assert.match(o.history.at(-1).note, /Letters to My Body \(3 moons\) can't be printed yet: prompts are written for 1 of the 12/);
-READY.future = 1;
-o = order(await pay([book({ kind: "set" })]));
+Object.assign(READY, savedReady);
+o = order(await pay([book({ kind: "set" })], {}, () => { READY.body = 1; READY.future = 1; }));
 assert.equal(o.status, "needs_attention"); assert.equal(sent.lulu.length, 0); assert.match(o.history.at(-1).note, /Letters to Future Me \(12 moons\).*Letters to My Body \(12 moons\)/);
 
 // 3. Lulu refuses the job → Problem, with Lulu's reason; the owner can send it again from the order page.
