@@ -11,7 +11,7 @@ globalThis.fetch = async (u, init) => {
   if (u === "https://redis.test") {
     assert.equal(init.headers.Authorization, "Bearer rtok"); const [c, ...a] = JSON.parse(init.body); calls++;
     if (c === "GET") return Response.json({ result: db.get(a[0]) ?? null });
-    if (c === "SET") { db.set(a[0], a[1]); if (a[2] === "EX") ttl.set(a[0], Number(a[3])); return Response.json({ result: "OK" }); }
+    if (c === "SET") { if (a[2] === "NX" && db.has(a[0])) return Response.json({result:null}); db.set(a[0], a[1]); if (a[2] === "EX") ttl.set(a[0], Number(a[3])); return Response.json({ result: "OK" }); }
     if (c === "DEL") { db.delete(a[0]); return Response.json({ result: 1 }); }
     if (c === "SCAN") { const all = [...db.keys()].filter(k => k.startsWith(a[2].replace(/\\(.)/g, "$1").slice(0, -1))).sort(); const i = Number(a[0]), page = all.slice(i, i + 2);
       return Response.json({ result: [i + 2 >= all.length ? "0" : String(i + 2), page] }); }   // pages of 2 to exercise the cursor loop
@@ -33,8 +33,13 @@ const call = async (method, path, body, headers = {}) => {
 const day = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
 const book = (o = {}) => ({ kind: "book", volume: "god", months: 12, mode: "deep", name: "Marielle", start_date: day, tz: "America/New_York", qty: 1, ...o });
 
-let r = await call("POST", "/api/checkout", { email: "a@b.co", lines: [book(), book({ volume: "body", qty: 2 })] }, { "content-type": "application/json" });
+let r = await call("POST", "/api/checkout", { email: "a@b.co", lines: [book(), book({ volume: "god", qty: 2 })] }, { "content-type": "application/json" });
 assert.equal(r.status, 200, r.body); const co = JSON.parse(r.body); assert.equal(co.url, "https://checkout.stripe.test/c/1"); assert.equal(co.totals.subtotal, 14400);
+for (const volume of ["future","body"]) assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({volume})]})).status,409);
+assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({kind:"set"})]})).status,409);
+assert.equal((await call("POST","/api/checkout",{email:"a@b.co",lines:[book({start_date:day.slice(0,8)+"99"})]})).status,400);
+assert.equal((await call("GET","/api/admin/health")).status,401);
+const health=JSON.parse((await call("GET","/api/admin/health",null,{authorization:"Bearer adm"})).body); assert.equal(health.checks.storage,true); assert.equal(health.checks.trilogyPrintable,false); assert.equal(health.checks.stripeLiveKey,false);
 const id = stripeBody.get("metadata[order_id]"); assert.ok(db.has("pending:" + id)); assert.equal(ttl.get("pending:" + id), 259200);
 assert.equal(stripeBody.get("success_url"), `https://letters.test/thank-you/?order=${id}`);          // SITE_URL falls back to the request host
 assert.equal((await call("POST", "/api/checkout", { email: "a@b.co", lines: [] })).status, 400);
