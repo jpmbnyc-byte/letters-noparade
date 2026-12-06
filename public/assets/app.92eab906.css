@@ -670,6 +670,10 @@ dialog h3{margin-bottom:8px}
   .herophoto{margin:28px 22px 0 22px}
   .hindex{display:none}
   .gallery{position:static}
+  .gstack .gcard{inset:0;border-top:0}
+  .gstack .gcard[data-p="back1"],.gstack .gcard[data-p="back2"],.gstack .gcard[data-p="gone"]{transform:none;opacity:0}
+  .gstack .gcard[data-p="back1"]{opacity:1}
+  .gstack .rg{display:none}
   .spreadbox{overflow:visible;margin:18px}
   .xpanel,.xpanel.flip{grid-template-columns:minmax(0,1fr)}
   .xpanel.flip .xtext,.xpanel.flip .xmedia{order:0}
