@@ -636,7 +636,7 @@ PAGES_FN.home = () => {
         <div class="cta-row">${L("/shop/", "Shop the journals", "btn")}${L("/about/", "About the books", "btn ghost")}</div>
         <p class="coords"><span>${fmt(nm, tz)}</span><span>${clock(nm, tz)}</span><span>New Moon</span></p></div>
       </div>
-      <a class="herophoto" data-l="/books/letters-to-god/" href="${href('/books/letters-to-god/')}"><img src="/assets/volume-one-cutout.webp" alt="Navy Letters to God journal, Volume I" width="1536" height="1024" fetchpriority="high"></a>
+      <a class="herophoto" data-l="/books/letters-to-god/" href="${href('/books/letters-to-god/')}"><img src="/assets/volume-one-in-hand.webp" alt="A reader in a striped shirt holding the navy Letters to God journal" width="1088" height="1445" fetchpriority="high"></a>
     </div>
     <p class="vside" aria-hidden="true">Letters to God &mdash; dated to the moon &mdash; ${money(PRICE[3])} &ndash; ${money(PRICE.set)}</p>
   </div>

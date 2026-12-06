@@ -177,7 +177,7 @@ body.scrolled header.site{border-bottom-color:var(--ink)}
 .coords span{border:1px solid var(--ink);padding:4px 8px 3px}
 .coords span:first-child{background:var(--ink);color:var(--paper)}
 .herophoto{display:block;line-height:0;margin:22px 22px 0 22px;animation:up 1.2s var(--ease) both .7s}
-.herophoto img{width:100%;height:auto;aspect-ratio:1536/1024;object-fit:cover;filter:saturate(.9) contrast(1.02);transition:transform 1.2s var(--ease)}
+.herophoto img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;object-position:50% 66%;transition:transform 1.2s var(--ease)}
 .herophoto:hover img{transform:scale(1.02)}
 .herophoto{overflow:visible}
 .cbar{position:absolute;background:var(--chip);color:var(--chip-ink);font-family:var(--mono);font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;line-height:1;padding:7px 10px;white-space:nowrap;z-index:3}
@@ -662,7 +662,7 @@ dialog h3{margin-bottom:8px}
 }
 @media (max-width:600px){
   .hgrid .herophoto{margin:12px auto 0;width:100%;max-width:420px}
-  .herophoto img{display:block;aspect-ratio:4/5;object-position:center}
+  .herophoto img{display:block;aspect-ratio:4/5;object-position:50% 60%}
 }
 @media (max-width:860px){
   .hgrid,.duo,.duo.flip,.pdp,.bandgrid{grid-template-columns:minmax(0,1fr)}
