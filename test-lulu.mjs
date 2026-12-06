@@ -75,7 +75,7 @@ const job = sent.lulu[0]; jobOrder[1001] = id1;
 assert.equal(job.external_id, id1); assert.equal(job.contact_email, "jp@noparade.store"); assert.equal(job.shipping_level, "MAIL");
 assert.deepEqual(job.shipping_address, { name: "Ana Bobo", street1: "1 Broadway", city: "Bayonne", state_code: "NJ", postcode: "07002", country_code: "US", phone_number: "+1 201 555 0100", email: "a@b.co" });
 assert.deepEqual(job.line_items.map(li => [li.title, li.quantity, li.external_id]), [["Letters to God, 12 moons · Marielle", 1, id1 + "-1"], ["Letters to God, 12 moons", 2, id1 + "-2"]]);
-assert.ok(job.line_items.every(li => li.pod_package_id === "0583X0827BWSTDCW060UW444MXX"));
+assert.ok(job.line_items.every(li => li.pod_package_id === "0583X0827.BW.STD.CW.060UW444.MXX"));
 const iurl = new URL(job.line_items[0].printable_normalization.interior.source_url);
 assert.equal(iurl.origin + iurl.pathname, "https://letters.test/api/print-file");
 assert.equal(iurl.searchParams.get("k"), "interior"); assert.equal(iurl.searchParams.get("n"), "Marielle"); assert.equal(iurl.searchParams.get("s"), day);
@@ -126,7 +126,7 @@ o = order(id3); assert.equal(o.status, "problem"); assert.match(o.lulu_error, /r
 assert.match((await call("GET", "/admin/order/" + id3, null, { cookie })).body, /Send to Lulu again/);
 
 // 6. Daily sweep: sends orders that missed the webhook path, checks jobs at the printer.
-const stuck = { id: "LTG-STUCK", status: "paid", paid_at: new Date().toISOString(), email: "s@b.co", phone: "1", order: { lines: [book({ months: 6 })] },
+const stuck = { id: "LTG-STUCK", status: "paid", paid_at: new Date().toISOString(), email: "s@b.co", phone: "+12015550199", order: { lines: [book({ months: 6 })] },
   ship_to: { name: "S", address: { line1: "2 Ave", city: "Bayonne", state: "NJ", postal_code: "07002", country: "US" } } };
 db.set("order:LTG-STUCK", JSON.stringify(stuck));
 assert.equal((await call("GET", "/api/cron/lulu")).status, 401);
@@ -170,3 +170,26 @@ for url in sys.argv[1:]:
   assert.match(out[3], /^422/);                                                       // Volume II isn't written yet
 }
 console.log("lulu tests passed");
+
+// ---------- alignment with Lulu's OpenAPI spec ----------
+{
+  const L = await import("./lib/lulu.js");
+  assert.equal(L.podPackageId({}), "0583X0827.BW.STD.CW.060UW444.MXX");                 // dotted format
+  assert.equal(L.podPackageId({ LULU_POD_PACKAGE_ID: "X.Y" }), "X.Y");
+  assert.deepEqual(L.fitStreet("12 Main St", "Apt 4"), ["12 Main St", "Apt 4"]);
+  const long = L.fitStreet("1234 North Kingsbridge Boulevard Apartment 12B", "");
+  assert.ok(long && long[0].length <= 30 && long[1].length <= 30 && (long[0] + " " + long[1]) === "1234 North Kingsbridge Boulevard Apartment 12B");
+  assert.equal(L.fitStreet("A".repeat(31) + " " + "B".repeat(31), ""), null);
+  assert.equal(L.cleanPhone("+1 (201) 555-0134 ext"), "+1 (201) 555-0134");
+  const base = { ship_to: { name: "Ana Diaz", address: { line1: "12 Main St", city: "Bayonne", postal_code: "07002", state: "NJ", country: "US" } }, phone: "+12015550134", email: "a@b.co" };
+  assert.deepEqual(L.addressProblems(base), []);
+  assert.equal(L.addressProblems({ ...base, ship_to: { ...base.ship_to, name: "N".repeat(36) } }).length, 1);
+  assert.equal(L.addressProblems({ ...base, phone: "12" }).length, 1);
+  assert.equal(L.addressProblems({ ...base, email: "" }).length, 1);
+  // DELIVERED moves the order on and still sends tracking if SHIPPED was missed
+  const rec = { id: "LTG-DLV", status: "sent_to_print", email: "", lulu: { job_id: 77, status: "IN_PRODUCTION" }, order: { lines: [] }, history: [] };
+  await L.applyLuluJob({ ORDERS: { get: async () => null, put: async () => {} } }, rec,
+    { id: 77, status: { name: "DELIVERED" }, line_items: [{ tracking_id: "9400", tracking_urls: ["https://tools.usps.com/x"], carrier_name: "USPS" }] });
+  assert.equal(rec.status, "delivered"); assert.equal(rec.tracking?.carrier, "USPS"); assert.ok(rec.delivered_at);
+}
+console.log("lulu spec alignment tests passed");

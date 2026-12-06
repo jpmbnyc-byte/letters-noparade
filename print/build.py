@@ -12,7 +12,7 @@ midpoint · a closing look-back and letter. 56 / 100 / 172 pages.
 
 Lunar dates come from PyEphem, so a fresh --start regenerates the book for any order date.
 Lulu product: A5 hardcover casewrap, matte, standard black & white interior, 60# uncoated white
-(0583X0827BWSTDCW060UW444MXX). Colour in the interior prints as greyscale.
+(0583X0827.BW.STD.CW.060UW444.MXX). Colour in the interior prints as greyscale.
 """
 import argparse, json, math, os, re, datetime as dt
 from zoneinfo import ZoneInfo
@@ -37,7 +37,7 @@ RULE = HexColor("#C5CCD3")
 CREAM = HexColor("#F5F1E8")
 GOLD = HexColor("#C8A96A")
 
-POD_PACKAGE_ID = "0583X0827BWSTDCW060UW444MXX"   # A5 / B&W / standard / casewrap / 60# uncoated white / matte
+POD_PACKAGE_ID = "0583X0827.BW.STD.CW.060UW444.MXX"   # A5 / B&W / standard / casewrap / 60# uncoated white / matte
 
 # ---------- fonts ----------
 FD = os.path.join(HERE, "fonts")

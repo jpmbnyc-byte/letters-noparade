@@ -23,7 +23,7 @@ Output in `out/`: `…_interior.pdf`, `…_cover.pdf` (upload these two), `…_c
 
 ## Lulu product
 A5 · Hardcover Casewrap · **Matte** · **Standard Black & White** · **60# White (uncoated)**
-= `0583X0827BWSTDCW060UW444MXX`. Lulu list price: $12.08 / $13.18 / $14.98 for 56 / 100 / 172 pages, plus shipping.
+= `0583X0827.BW.STD.CW.060UW444.MXX`. Lulu list price: $12.08 / $13.18 / $14.98 for 56 / 100 / 172 pages, plus shipping.
 The interior's navy/teal/rust accents print as greys; the cover prints in full colour.
 
 On lulu.com (manual orders): Create → Print Book → choose the options above → upload the interior and cover PDFs.
