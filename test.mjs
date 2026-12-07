@@ -4,7 +4,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ??= webcrypto;
 
 // in-memory Upstash REST (GET SET DEL SCAN with paging), plus a Stripe stub
-const db = new Map(), ttl = new Map(); let stripeBody, calls = 0;
+const db = new Map(), ttl = new Map(); let stripeBody, stripeResponse, calls = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (u, init) => {
   u = String(u);
@@ -16,7 +16,12 @@ globalThis.fetch = async (u, init) => {
     if (c === "SCAN") { const all = [...db.keys()].filter(k => k.startsWith(a[2].replace(/\\(.)/g, "$1").slice(0, -1))).sort(); const i = Number(a[0]), page = all.slice(i, i + 2);
       return Response.json({ result: [i + 2 >= all.length ? "0" : String(i + 2), page] }); }   // pages of 2 to exercise the cursor loop
   }
-  if (u.startsWith("https://api.stripe.com/")) { stripeBody = new URLSearchParams(init.body); return Response.json({ url: "https://checkout.stripe.test/c/1" }); }
+  if (u === "https://api.stripe.com/v1/checkout/sessions") {
+    assert.equal(new Headers(init.headers).get("Stripe-Version"), "2026-09-30.endive");
+    stripeBody = new URLSearchParams(init.body);
+    assert.ok([...stripeBody.keys()].every(key => !key.startsWith("payment_method_types")));
+    return stripeResponse ?? Response.json({ url: "https://checkout.stripe.test/c/1" });
+  }
   return new Response("ok");
 };
 process.env.KV_REST_API_URL = "https://redis.test"; process.env.KV_REST_API_TOKEN = "rtok";
@@ -64,8 +69,34 @@ const id = stripeBody.get("metadata[order_id]"); assert.ok(db.has("pending:" + i
 assert.equal(stripeBody.get("success_url"), `https://letters.test/thank-you/?order=${id}&session_id={CHECKOUT_SESSION_ID}`);          // SITE_URL falls back to the request host
 assert.equal((await call("POST", "/api/checkout", { email: "a@b.co", lines: [] })).status, 400);
 
-assert.equal(stripeBody.get("payment_method_types[0]"),"card");
-assert.equal(stripeBody.get("payment_method_types[1]"),"link");
+assert.equal(stripeBody.get("allowed_payment_method_types[0]"),"card");
+assert.equal(stripeBody.get("allowed_payment_method_types[1]"),"link");
+{
+  const log = console.error, diagnostics = [];
+  console.error = (...args) => diagnostics.push(args);
+  try {
+    stripeResponse = Response.json({
+      error: { type: "invalid_request_error", code: "parameter_unknown", param: "success_url", message: "Private Stripe response" }
+    }, { status: 400, headers: { "request-id": "req_example" } });
+    for (const response of [stripeResponse, new Response("Upstream unavailable", { status: 503 })]) {
+      stripeResponse = response;
+      const failed = await call("POST", "/api/checkout", { email: "a@b.co", lines: [book()] });
+      assert.equal(failed.status, 502);
+      assert.deepEqual(JSON.parse(failed.body), { error: "Checkout could not start." });
+      assert.ok(!db.has("pending:" + stripeBody.get("metadata[order_id]")));
+    }
+    const { orderId, ...details } = diagnostics[0][1];
+    assert.match(orderId, /^LTG-[A-F0-9]{8}$/);
+    assert.deepEqual(details, {
+      status: 400, requestId: "req_example",
+      type: "invalid_request_error", code: "parameter_unknown", param: "success_url"
+    });
+    assert.equal(diagnostics[1]?.[1].status, 503);
+  } finally {
+    console.error = log;
+    stripeResponse = undefined;
+  }
+}
 assert.equal(JSON.parse((await call("POST","/api/payment-status",{order:id,session_id:"cs_test_fake"})).body).confirmed,false);
 const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("whsec_t"), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
 const sign = async (b, t) => [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${b}`)))].map(x => x.toString(16).padStart(2, "0")).join("");
