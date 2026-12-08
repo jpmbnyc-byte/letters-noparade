@@ -1,0 +1,14 @@
+{
+  "id": "/admin",
+  "name": "Letters to God Orders",
+  "short_name": "Orders",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "background_color": "#192733",
+  "theme_color": "#192733",
+  "icons": [
+    { "src": "/book-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/book-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
