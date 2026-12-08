@@ -13,6 +13,14 @@ globalThis.fetch = async (u, init) => {
     assert.equal(init.headers.Authorization, "Bearer rtok"); const [c, ...a] = JSON.parse(init.body); calls++;
     if (c === "GET") return Response.json({ result: db.get(a[0]) ?? null });
     if (c === "SET") { if (a[2] === "NX" && db.has(a[0])) return Response.json({result:null}); db.set(a[0], a[1]); if (a[2] === "EX") ttl.set(a[0], Number(a[3])); return Response.json({ result: "OK" }); }
+    if (c === "EVAL") {
+      const [script, count, key, expected, value] = a;
+      assert.equal(count, 1);
+      const matches = db.get(key) === expected;
+      if (script.includes(" ~= ") ? !matches : matches) return Response.json({ result: null });
+      db.set(key, value);
+      return Response.json({ result: "OK" });
+    }
     if (c === "DEL") { db.delete(a[0]); return Response.json({ result: 1 }); }
     if (c === "SCAN") { const all = [...db.keys()].filter(k => k.startsWith(a[2].replace(/\\(.)/g, "$1").slice(0, -1))).sort(); const i = Number(a[0]), page = all.slice(i, i + 2);
       return Response.json({ result: [i + 2 >= all.length ? "0" : String(i + 2), page] }); }   // pages of 2 to exercise the cursor loop
@@ -196,5 +204,52 @@ assert.equal((await call("GET", "/admin/logout")).headers["set-cookie"].includes
       else process.env[key] = value;
     }
   }
+}
+// Deletion removes the stored order and reserves its ID against delayed Stripe or printer writes.
+{
+  const headers = { cookie, origin: "https://letters.test", "content-type": "application/x-www-form-urlencoded" };
+  const checkout = await call("POST", "/api/checkout", { email: "delete-test@example.com", lines: [book()] });
+  const orderId = JSON.parse(checkout.body).id;
+  const orderPath = "/admin/order/" + orderId;
+  const event = ev(orderId, "cs_test_DeleteFixture");
+  await wh(event);
+  const stale = db.get("order:" + orderId);
+  assert.match((await call("GET", orderPath, null, { cookie })).body, /Delete test order/);
+  assert.equal((await call("GET", orderPath + "/delete")).status, 303);
+  assert.match((await call("GET", orderPath + "/delete", null, { cookie })).body, /Permanently delete order/);
+  assert.equal(db.get("order:" + orderId), stale);
+  const submitDelete = id => call("POST", "/admin/order/" + id + "/delete", "confirm=" + id, headers);
+  assert.equal((await call("POST", orderPath + "/delete", "", headers)).status, 400);
+  assert.equal((await call("POST", orderPath + "/delete", "confirm=" + orderId, { ...headers, origin: "https://evil.test" })).status, 403);
+  db.set("lock:lulu:" + orderId, "1");
+  assert.equal((await submitDelete(orderId)).status, 409);
+  db.delete("lock:lulu:" + orderId);
+  assert.equal((await submitDelete(orderId)).status, 303);
+  assert.equal(db.get("order:" + orderId), "purged");
+  assert.equal((await wh(event)).status, 200);
+  const { ORDERS } = await import("./lib/kv.js");
+  assert.equal(await ORDERS.put("order:" + orderId, stale), null);
+  assert.equal((await call("GET", orderPath, null, { cookie })).status, 404);
+  assert.doesNotMatch((await call("GET", "/admin?view=all", null, { cookie })).body, new RegExp(orderId));
+  const remaining = await call("GET", "/api/admin/orders", null, { authorization: "Bearer adm" });
+  assert.equal(remaining.status, 200);
+  assert.ok(JSON.parse(remaining.body).every(order => order.id !== orderId));
+
+  const manual = "LTG-A0B0C0D0", live = "LTG-D0C0B0A0";
+  db.set("order:" + manual, JSON.stringify({ id: manual, status: "paid", source: "manual" }));
+  assert.match((await call("GET", "/admin/order/" + manual + "/delete", null, { cookie })).body, /Delete manual order/);
+  assert.equal((await submitDelete(manual)).status, 303);
+
+  const paidOrder = { id: live, status: "paid", session: "cs_live_KeepFixture" };
+  db.set("order:" + live, JSON.stringify(paidOrder));
+  assert.equal((await submitDelete(live)).status, 409);
+  paidOrder.status = "refunded";
+  paidOrder.lulu = { job_id: 2001, env: "live", status: "IN_PRODUCTION" };
+  db.set("order:" + live, JSON.stringify(paidOrder));
+  assert.equal((await submitDelete(live)).status, 409);
+  paidOrder.lulu.status = "CANCELED";
+  db.set("order:" + live, JSON.stringify(paidOrder));
+  assert.match((await call("GET", "/admin/order/" + live + "/delete", null, { cookie })).body, /Purge cancelled order/);
+  assert.equal((await submitDelete(live)).status, 303);
 }
 console.log("vercel adapter tests passed;", calls, "redis calls");
