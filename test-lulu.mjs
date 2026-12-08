@@ -23,7 +23,14 @@ globalThis.fetch = async (u, init = {}) => {
   if (u === "https://api.sandbox.lulu.com/print-jobs/" && init.method === "POST") {
     assert.equal(init.headers.Authorization, "Bearer tok");
     if (luluFail) return Response.json({ shipping_address: { detail: { errors: [{ path: "postcode", message: "invalid" }] } } }, { status: 400 });
-    const b = JSON.parse(init.body); sent.lulu.push(b);
+    const b = JSON.parse(init.body);
+    const missingPackage = b.line_items.findIndex(item => !item.printable_normalization?.pod_package_id);
+    if (missingPackage !== -1) {
+      return Response.json({
+        line_items: { [missingPackage]: { printable_normalization: { pod_package_id: ["This field is required."] } } }
+      }, { status: 400 });
+    }
+    sent.lulu.push(b);
     return Response.json({ id: ++luluJob, status: { name: "CREATED" }, external_id: b.external_id }, { status: 201 });
   }
   if (u.startsWith("https://api.sandbox.lulu.com/print-jobs/") && init.method === "GET") {
@@ -76,7 +83,10 @@ const job = sent.lulu[0]; jobOrder[1001] = id1;
 assert.equal(job.external_id, id1); assert.equal(job.contact_email, "jp@noparade.store"); assert.equal(job.shipping_level, "MAIL");
 assert.deepEqual(job.shipping_address, { name: "Ana Bobo", street1: "1 Broadway", city: "Bayonne", state_code: "NJ", postcode: "07002", country_code: "US", phone_number: "+1 201 555 0100", email: "a@b.co" });
 assert.deepEqual(job.line_items.map(li => [li.title, li.quantity, li.external_id]), [["Letters to God, 12 moons · Marielle", 1, id1 + "-1"], ["Letters to God, 12 moons", 2, id1 + "-2"]]);
-assert.ok(job.line_items.every(li => li.pod_package_id === "0583X0827.BW.STD.CW.060UW444.MXX"));
+for (const item of job.line_items) {
+  assert.equal(item.printable_normalization.pod_package_id, "0583X0827.BW.STD.CW.060UW444.MXX");
+  assert.ok(!Object.hasOwn(item, "pod_package_id"));
+}
 const iurl = new URL(job.line_items[0].printable_normalization.interior.source_url);
 assert.equal(iurl.origin + iurl.pathname, "https://letters.test/api/print-file");
 assert.equal(iurl.searchParams.get("k"), "interior"); assert.equal(iurl.searchParams.get("n"), "Marielle"); assert.equal(iurl.searchParams.get("s"), day);
