@@ -681,9 +681,7 @@ PAGES_FN.home = () => {
     <p class="vside" aria-hidden="true">Letters to God &mdash; dated to the moon &mdash; ${money(PRICE[3])} &ndash; ${money(PRICE.set)}</p>
   </div>
 </section>
-<div class="marquee"><div class="marquee-window" id="commands-ticker" aria-label="The 48 commands, in order"><div class="mtrack"><div class="mgroup">${names}</div><div class="mgroup" aria-hidden="true">${names}</div></div></div>
-  <button type="button" class="ticker-toggle" aria-controls="commands-ticker" hidden>Pause ticker</button>
-</div>
+<div class="marquee" role="region" aria-label="The 48 commands, in order" tabindex="0"><div class="mtrack"><div class="mgroup">${names}</div><div class="mgroup" aria-hidden="true">${names}</div></div></div>
 <div class="phasebar"><div class="wrap"><p>Procession, <em>not parade.</em> The moon keeps its own schedule either way.</p><div class="phases" aria-hidden="true" data-scrub>${[0, 45, 90, 135, 180, 225, 270, 315].map(t => moonSvg(t, 20)).join("")}</div></div></div>
 <section class="blk" id="journals"><div class="wrap">
   <div class="head reveal"><p class="eyebrow">The journals</p><h2>Three ways <em>to write it.</em></h2><p class="lede">The same 48 commands in three voices. Take the one you need this year, or all three.</p></div>
@@ -720,14 +718,6 @@ ${dialSection("god")}
   <div class="acc">${FAQ[0].items.slice(0, 3).concat(FAQ[1].items.slice(0, 1), FAQ[2].items.slice(0, 2)).map(i => accItem(esc(i.q), `<p>${esc(i.a)}</p>`)).join("")}</div>
   <p style="margin-top:22px">${L("/faqs/", "All questions", "btn ghost")}</p>
 </div></section>`;
-};
-AFTER.home = () => {
-  const ticker = $(".marquee"), toggle = $(".ticker-toggle", ticker);
-  toggle.hidden = false;
-  toggle.onclick = () => {
-    const paused = ticker.classList.toggle("paused");
-    toggle.textContent = paused ? "Play ticker" : "Pause ticker";
-  };
 };
 
 PAGES_FN.shop = () => `${crumbs([["Home", "/"], ["Shop"]])}
