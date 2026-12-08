@@ -165,6 +165,52 @@ Object.assign(READY, savedReady);
 { const before = sent.lulu.length; const t = order(await pay([book({ kind: "set" })]));
   assert.equal(t.status, "sent_to_print"); assert.equal(sent.lulu.length, before + 1); }
 
+// Manual approval keeps paid orders out of Lulu until the owner approves the print proofs.
+{
+  const previous = process.env.LULU_AUTO;
+  process.env.LULU_AUTO = "0";
+  try {
+    const before = sent.lulu.length;
+    const id = await pay([book({ kind: "set" })]);
+    const orderPath = `/admin/order/${id}`;
+    assert.equal(order(id).status, "paid");
+    assert.equal(JSON.parse((await call("GET", "/api/cron/lulu", null, { authorization: "Bearer cron" })).body).sent, 0);
+    assert.equal(sent.lulu.length, before);
+    assert.match((await call("GET", "/admin", null, { cookie })).body, /Awaiting proof approval/);
+
+    const page = await call("GET", orderPath, null, { cookie });
+    assert.match(page.body, /Approve and send to Lulu/);
+    assert.equal((page.body.match(/>View interior</g) || []).length, 3);
+    assert.equal((page.body.match(/>View cover</g) || []).length, 3);
+
+    const proofPath = orderPath + "?proof=interior&book=1";
+    assert.equal((await call("GET", proofPath)).headers.location, "/admin/login");
+    assert.equal((await call("GET", orderPath + "?proof=cover&book=9", null, { cookie })).status, 404);
+    const proof = await call("GET", `/api/index?route=admin/order/${id}&proof=interior&book=1`, null, { cookie });
+    assert.equal(proof.status, 303);
+    assert.match(proof.headers.location, /^\/api\/print-file\?/);
+    const url = new URL(proof.headers.location, "https://letters.test");
+    const q = url.searchParams;
+    assert.equal(q.get("k"), "interior");
+    assert.equal(q.get("v"), "future");
+    assert.equal(q.get("s"), day);
+    const timeLeft = Number(q.get("e")) - Math.floor(Date.now() / 1000);
+    assert.ok(timeLeft > 0 && timeLeft <= 300);
+    const message = ["k", "v", "m", "mo", "s", "tz", "n", "e"].map(key => q.get(key)).join("|");
+    assert.equal(q.get("sig"), await hex("adm", "print-file:v1|" + message));
+
+    const approve = () => call("POST", orderPath + "/lulu", "action=send", { cookie, origin: "https://letters.test" });
+    const responses = await Promise.all([approve(), approve()]);
+    assert.ok(responses.every(response => response.status === 303));
+    assert.equal(order(id).status, "sent_to_print");
+    assert.equal(order(id).lulu.by, "owner");
+    assert.equal(sent.lulu.length, before + 1);
+  } finally {
+    if (previous === undefined) delete process.env.LULU_AUTO;
+    else process.env.LULU_AUTO = previous;
+  }
+}
+
 // 8. Volume readiness in lib/print-ready.js matches the Python prompt files.
 let py = null; try { py = JSON.parse(execFileSync("python3", ["-c", "import sys,json; sys.path.insert(0,'print'); import build; print(json.dumps({k: build.ready_commands(k) for k in ('god','future','body')}))"]).toString()); } catch {}
 if (py) assert.deepEqual(READY, py); else console.log("(skipped: python3 with reportlab/ephem not installed)");
