@@ -111,11 +111,17 @@ const ICON = {
   menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
 };
-function moonSvg(theta, r) {
-  r = r || 20;
+function moonLight(theta, r) {
   const th = ((theta % 360) + 360) % 360, waxing = th <= 180, e = waxing ? th : 360 - th;
   const c = r + 2, k = Math.cos(e * Math.PI / 180), rx = Math.abs(k) * r, sweep = e < 90 ? 0 : 1;
-  const lit = e < 1 ? "" : `<path d="M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${sweep} ${c} ${c - r}Z" fill="var(--moon-lit)" ${waxing ? "" : `transform="translate(${2 * c} 0) scale(-1 1)"`}/>`;
+  return {
+    d: e < 1 ? "" : `M${c} ${c - r} A${r} ${r} 0 0 1 ${c} ${c + r} A${rx} ${r} 0 0 ${sweep} ${c} ${c - r}Z`,
+    transform: waxing ? "" : `translate(${2 * c} 0) scale(-1 1)`
+  };
+}
+function moonSvg(theta, r = 20, animate = false) {
+  const c = r + 2, light = moonLight(theta, r);
+  const lit = light.d || animate ? `<path d="${light.d}" fill="var(--moon-lit)"${light.transform ? ` transform="${light.transform}"` : ""}/>` : "";
   return `<svg viewBox="0 0 ${2 * c} ${2 * c}" aria-hidden="true"><circle cx="${c}" cy="${c}" r="${r}" fill="var(--moon-dark)"/>${lit}<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="var(--moon-line)" stroke-width="1.2"/></svg>`;
 }
 
@@ -137,7 +143,39 @@ function go(p) {
   else { if (location.pathname + location.search !== p) history.pushState({}, "", p); route(); }
 }
 const PAGES_FN = {}, AFTER = {};
-let releaseMoonFilm;
+let releaseHeroMoon, releaseMoonFilm;
+function bindHeroMoon() {
+  const moon = $(".moonO");
+  if (!moon) return;
+  const light = $("path", moon), motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const initial = Number(moon.dataset.angle);
+  const cycle = 18000;
+  let frame, start, visible = false;
+  function draw(angle) {
+    const phase = moonLight(angle, 50);
+    light.setAttribute("d", phase.d);
+    light.setAttribute("transform", phase.transform);
+  }
+  function animate(time) {
+    start ??= time;
+    draw(initial + ((time - start) % cycle) * 360 / cycle);
+    frame = requestAnimationFrame(animate);
+  }
+  function stop() { cancelAnimationFrame(frame); frame = undefined; }
+  function sync() {
+    if (motion.matches || !visible) stop();
+    else if (frame === undefined) frame = requestAnimationFrame(animate);
+    if (motion.matches) { start = undefined; draw(initial); }
+  }
+  const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync(); });
+  observer.observe(moon);
+  motion.addEventListener("change", sync);
+  return () => {
+    stop();
+    observer.disconnect();
+    motion.removeEventListener("change", sync);
+  };
+}
 function bindMoonFilm() {
   const film = document.querySelector(".moonfilm");
   if (!film) return;
@@ -166,6 +204,7 @@ function bindMoonFilm() {
   };
 }
 function route() {
+  if (releaseHeroMoon) releaseHeroMoon();
   if (releaseMoonFilm) releaseMoonFilm();
   const p = curPath(), r = routeFor(p) || { id: "404", path: p, title: "Page not found | Letters to God", desc: "" };
   const fn = PAGES_FN[r.id] || PAGES_FN["404"];
@@ -177,6 +216,7 @@ function route() {
   const cur = $(`.nav > a[data-l="${p}"], .navitem > a[data-l="${p}"]`) || (p.startsWith("/books/") && p !== "/books/the-trilogy/" ? $('.navitem > a[data-l="/shop/"]') : null);
   if (cur) cur.setAttribute("aria-current", "page");
   if (AFTER[r.id]) AFTER[r.id](r);
+  releaseHeroMoon = bindHeroMoon();
   releaseMoonFilm = bindMoonFilm();
   bindDial();
   initReveals();
@@ -626,7 +666,7 @@ PAGES_FN.home = () => {
     <div class="hmeta"><span>A journal in lunar months</span><span>No. I &mdash; III</span><span>Printed to order</span></div>
     <h1 class="mega-title" aria-label="Letters to God">
       <span class="row r1" aria-hidden="true">${chars("Letters")}</span>
-      <span class="row r2" aria-hidden="true">${chars("To G")}<span class="ch moonO" style="--i:4">${moonSvg(now.theta, 50)}</span><span class="ch" style="--i:5">D</span></span>
+      <span class="row r2" aria-hidden="true">${chars("To G")}<span class="ch moonO" data-angle="${now.theta}" style="--i:4">${moonSvg(now.theta, 50, true)}</span><span class="ch" style="--i:5">D</span></span>
     </h1>
     <div class="hgrid">
       <div class="hcopy">
@@ -641,7 +681,9 @@ PAGES_FN.home = () => {
     <p class="vside" aria-hidden="true">Letters to God &mdash; dated to the moon &mdash; ${money(PRICE[3])} &ndash; ${money(PRICE.set)}</p>
   </div>
 </section>
-<div class="marquee" aria-label="The 48 commands, in order"><div class="mtrack">${names}${names}</div></div>
+<div class="marquee"><div class="marquee-window" id="commands-ticker" aria-label="The 48 commands, in order"><div class="mtrack"><div class="mgroup">${names}</div><div class="mgroup" aria-hidden="true">${names}</div></div></div>
+  <button type="button" class="ticker-toggle" aria-controls="commands-ticker" hidden>Pause ticker</button>
+</div>
 <div class="phasebar"><div class="wrap"><p>Procession, <em>not parade.</em> The moon keeps its own schedule either way.</p><div class="phases" aria-hidden="true" data-scrub>${[0, 45, 90, 135, 180, 225, 270, 315].map(t => moonSvg(t, 20)).join("")}</div></div></div>
 <section class="blk" id="journals"><div class="wrap">
   <div class="head reveal"><p class="eyebrow">The journals</p><h2>Three ways <em>to write it.</em></h2><p class="lede">The same 48 commands in three voices. Take the one you need this year, or all three.</p></div>
@@ -678,6 +720,14 @@ ${dialSection("god")}
   <div class="acc">${FAQ[0].items.slice(0, 3).concat(FAQ[1].items.slice(0, 1), FAQ[2].items.slice(0, 2)).map(i => accItem(esc(i.q), `<p>${esc(i.a)}</p>`)).join("")}</div>
   <p style="margin-top:22px">${L("/faqs/", "All questions", "btn ghost")}</p>
 </div></section>`;
+};
+AFTER.home = () => {
+  const ticker = $(".marquee"), toggle = $(".ticker-toggle", ticker);
+  toggle.hidden = false;
+  toggle.onclick = () => {
+    const paused = ticker.classList.toggle("paused");
+    toggle.textContent = paused ? "Play ticker" : "Pause ticker";
+  };
 };
 
 PAGES_FN.shop = () => `${crumbs([["Home", "/"], ["Shop"]])}
