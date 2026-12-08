@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 print/out/
 site/shots/
+node_modules/

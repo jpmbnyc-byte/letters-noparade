@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import { webcrypto } from "node:crypto";
+import webPush from "web-push";
 globalThis.crypto ??= webcrypto;
 
 // in-memory Upstash REST (GET SET DEL SCAN with paging), plus a Stripe stub
@@ -146,4 +147,54 @@ assert.equal(JSON.parse(db.get("order:" + id)).tracking.url, "");               
 assert.match((await call("GET", "/admin?view=messages", null, { cookie })).body, /Where is my book/);
 assert.equal((await call("GET", "/api/admin/orders", null, { cookie })).status, 401);          // JSON routes still need the Bearer token
 assert.equal((await call("GET", "/admin/logout")).headers["set-cookie"].includes("Max-Age=0"), true);
+
+// Only the signed-in owner can manage phone alerts. Stripe retries must not create duplicate alerts.
+{
+  const options = { cookie, origin: "https://letters.test", "content-type": "application/json" };
+  const enrollment = body => call("POST", "/api/index?route=admin/push", body, options);
+  const keys = webPush.generateVAPIDKeys();
+  const subscription = {
+    endpoint: "https://web.push.apple.com/device-fixture",
+    keys: { p256dh: webPush.generateVAPIDKeys().publicKey, auth: Buffer.alloc(16).toString("base64url") },
+  };
+  const sent = [];
+  const realSend = webPush.sendNotification;
+  const previous = Object.fromEntries(["PUSH_PUBLIC_KEY", "PUSH_PRIVATE_KEY", "LULU_AUTO"].map(key => [key, process.env[key]]));
+  Object.assign(process.env, { PUSH_PUBLIC_KEY: keys.publicKey, PUSH_PRIVATE_KEY: keys.privateKey, LULU_AUTO: "0" });
+  webPush.sendNotification = async (device, payload, config) => {
+    const request = webPush.generateRequestDetails(device, payload, config);
+    assert.equal(request.method, "POST");
+    sent.push(JSON.parse(payload));
+  };
+  try {
+    assert.equal((await call("POST", "/admin/push", { action: "subscribe", subscription }, { "content-type": "application/json" })).status, 401);
+    assert.equal((await call("POST", "/admin/push", { action: "subscribe", subscription }, { ...options, origin: "https://evil.test" })).status, 403);
+    assert.equal((await enrollment({ action: "subscribe", subscription: { ...subscription, endpoint: "https://web.push.apple.com.example.com/device" } })).status, 400);
+    assert.equal((await enrollment({ action: "subscribe", subscription })).status, 200);
+    assert.match((await call("GET", "/admin", null, { cookie })).body, /Enable notifications/);
+    assert.equal((await enrollment({ action: "test", endpoint: subscription.endpoint })).status, 200);
+    assert.match(sent.shift().body, /Test notification/);
+
+    const checkout = await call("POST", "/api/checkout", { email: "a@b.co", lines: [book()] });
+    assert.equal(checkout.status, 200);
+    const pushOrder = JSON.parse(checkout.body).id;
+    const event = ev(pushOrder, "cs_test_PushFixture");
+    assert.equal((await wh(event)).status, 200);
+    assert.equal((await wh(event)).status, 200);
+    assert.deepEqual(sent, [{
+      title: "Test order paid",
+      body: `${pushOrder} · $153.00 · Awaiting proof approval.`,
+      path: `/admin/order/${pushOrder}`,
+      tag: pushOrder,
+    }]);
+    assert.equal((await enrollment({ action: "unsubscribe", endpoint: subscription.endpoint })).status, 200);
+    assert.equal((await enrollment({ action: "test", endpoint: subscription.endpoint })).status, 404);
+  } finally {
+    webPush.sendNotification = realSend;
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
 console.log("vercel adapter tests passed;", calls, "redis calls");
