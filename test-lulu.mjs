@@ -13,6 +13,13 @@ globalThis.fetch = async (u, init = {}) => {
     const [c, ...a] = JSON.parse(init.body);
     if (c === "GET") return Response.json({ result: db.get(a[0]) ?? null });
     if (c === "SET") { if (a.includes("NX") && db.has(a[0])) return Response.json({ result: null }); db.set(a[0], a[1]); return Response.json({ result: "OK" }); }
+    if (c === "EVAL") {
+      const [script, count, key, expected, value] = a;
+      assert.equal(count, 1);
+      if (script.includes(" ~= ") ? db.get(key) !== expected : db.get(key) === expected) return Response.json({ result: null });
+      db.set(key, value);
+      return Response.json({ result: "OK" });
+    }
     if (c === "DEL") { db.delete(a[0]); return Response.json({ result: 1 }); }
     if (c === "SCAN") { const p = a[2].replace(/\\(.)/g, "$1").slice(0, -1); return Response.json({ result: ["0", [...db.keys()].filter(k => k.startsWith(p))] }); }
   }

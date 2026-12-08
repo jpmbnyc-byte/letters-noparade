@@ -4,7 +4,7 @@ self.addEventListener("push", event => {
   const path = /^\/admin(?:\/order\/LTG-[A-F0-9]{8})?$/.test(message.path || "") ? message.path : "/admin";
   event.waitUntil(self.registration.showNotification(message.title || "Letters to God Orders", {
     body: message.body || "Open Orders to check your latest payments.",
-    icon: "/book-icon-192.png",
+    icon: "/moon-icon-192.png",
     tag: message.tag,
     data: { path },
   }));
