@@ -3,3 +3,5 @@ __pycache__/
 print/out/
 site/shots/
 node_modules/
+
+netlify/generated/

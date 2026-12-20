@@ -1,9 +1,13 @@
 [build]
   publish = "public"
+  command = "bash scripts/build-netlify-print.sh"
 
 [functions]
   directory = "netlify/functions"
   node_bundler = "esbuild"
+
+[functions.letters]
+  included_files = ["netlify/generated/letters-print.tar.gz"]
 
 [[headers]]
   for = "/*"

@@ -6,6 +6,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "tar": "8.1.10",
     "web-push": "3.6.7"
   }
 }
